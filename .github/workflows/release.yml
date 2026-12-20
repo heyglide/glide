@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, for example v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-26
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - name: Check tag matches app version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" shell/Info.plist)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match CFBundleShortVersionString $version in shell/Info.plist"
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Check core
+        run: |
+          cd core
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - name: Build
+        run: ./build.sh release
+      - name: Package
+        run: ./scripts/package.sh "Glide-${TAG#v}-arm64"
+      - name: Release notes
+        run: ./scripts/release-notes.sh "${TAG#v}" > dist/NOTES.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/*.zip dist/*.sha256 \
+            --title "Glide ${TAG#v}" \
+            --notes-file dist/NOTES.md \
+            --verify-tag "${flags[@]}"
