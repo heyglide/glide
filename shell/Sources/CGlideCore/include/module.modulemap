@@ -1,0 +1,5 @@
+module CGlideCore {
+    header "glide_core.h"
+    link "glide_core"
+    export *
+}
