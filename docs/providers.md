@@ -1,0 +1,45 @@
+# AI providers
+
+Glide uses your own account with an AI provider. Choose one in **Settings → AI Providers** and paste a key. The key is stored in your login Keychain, and only a masked hint is shown in the UI.
+
+Every provider needs a model that accepts images and supports tool calling.
+
+| Provider | Format | Base URL | Default model |
+|---|---|---|---|
+| OpenRouter | OpenAI | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4.5` |
+| OpenAI | OpenAI | `https://api.openai.com/v1` | `gpt-4.1` |
+| Anthropic | Anthropic | `https://api.anthropic.com/v1` | `claude-sonnet-5-5` |
+| Google Gemini | OpenAI | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
+| NVIDIA NIM | OpenAI | `https://integrate.api.nvidia.com/v1` | `meta/llama-4-maverick-17b-128e-instruct` |
+| Groq | OpenAI | `https://api.groq.com/openai/v1` | `meta-llama/llama-4-scout-17b-16e-instruct` |
+| xAI | OpenAI | `https://api.x.ai/v1` | `grok-4` |
+| Mistral | OpenAI | `https://api.mistral.ai/v1` | `pixtral-large-latest` |
+| Together AI | OpenAI | `https://api.together.xyz/v1` | `meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8` |
+| Custom | OpenAI (or Anthropic) | `http://localhost:11434/v1` | `qwen2.5vl` |
+
+You can override the model, base URL and format for each provider. **Custom** works with Ollama, LM Studio, vLLM, llama.cpp or any other OpenAI-compatible server; a key is optional.
+
+## Thinking
+
+Each provider has a **Thinking** setting: Auto, Off, Low, Medium, High or Max. Glide maps it to each provider's parameter:
+
+| Provider | Parameter |
+|---|---|
+| Anthropic (current models) | Adaptive thinking with `output_config.effort` |
+| Anthropic (legacy models) | `thinking.budget_tokens` |
+| OpenRouter | `reasoning.effort`, or `reasoning.enabled: false` for Off |
+| OpenAI | `reasoning_effort` |
+| NVIDIA NIM | `chat_template_kwargs.enable_thinking` |
+| Gemini | `extra_body.google.thinking_config` (`thinking_level`, or `thinking_budget` on older models) |
+
+On **Auto** or **Off**, Gemini and NVIDIA NIM run in low-latency mode: thinking off (minimal on Gemini 3) and temperature 0.1. If a model rejects a thinking setting with HTTP 400, set it back to Auto.
+
+## Retries and failover
+
+- **HTTP 429** is logged and retried once after 1.5 s.
+- **HTTP 5xx** is retried after 1.5 s, 4 s and 8 s.
+- **Gemini to NVIDIA failover.** When Gemini is the active provider and an NVIDIA key is set (in the Keychain or as `NVIDIA_API_KEY`), Gemini requests fail fast after 4 s. A failed turn is then retried on `nvidia/nemotron-nano-12b-v2-vl`.
+
+## Choosing a model
+
+Fast vision models (Gemini Flash Lite, Llama 4 Scout on Groq) keep each turn around 2 seconds. Larger models (Claude Sonnet, GPT-4.1) are better at long or ambiguous tasks.
