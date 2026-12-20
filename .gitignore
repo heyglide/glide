@@ -1,0 +1,12 @@
+# Build output
+build/
+core/target/
+shell/.build/
+dist/
+
+# Local tooling
+.impeccable/
+.DS_Store
+*.swp
+.env
+.env.*
