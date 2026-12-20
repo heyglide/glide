@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Glide doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Remove API keys and private information before you submit.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you asked Glide to do, what it did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press ⌃Space
+        2. Ask "…"
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Glide version
+      description: See Settings → About, or say "nightly" and give the date.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.2"
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+      placeholder: "Gemini / gemini-3.5-flash-lite"
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: The relevant lines from ~/Library/Logs/Glide/core.log
+      render: text
