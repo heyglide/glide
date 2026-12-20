@@ -1,0 +1,196 @@
+//! Mouse and keyboard synthesis. Points are global screen points, top-left origin.
+
+use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy)]
+pub struct Speed {
+    pub pause_ms: u64,
+    pub px_per_s: f64,
+    pub char_delay_ms: u64,
+}
+
+pub fn speed(name: &str, mouse_mult: f64) -> Speed {
+    let (pause_ms, px, char_delay_ms) = match name {
+        "deliberate" => (550, 900.0, 30),
+        "fast" => (40, 6000.0, 0),
+        _ => (180, 2200.0, 0),
+    };
+    Speed { pause_ms, px_per_s: px * mouse_mult.clamp(0.25, 3.0), char_delay_ms }
+}
+
+pub fn parse_keys(combo: &str) -> Result<Vec<Key>, String> {
+    combo
+        .to_lowercase()
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|k| {
+            Ok(match k {
+                "cmd" | "command" | "mod" | "meta" | "super" => Key::Meta,
+                "ctrl" | "control" => Key::Control,
+                "alt" | "option" | "opt" => Key::Option,
+                "shift" => Key::Shift,
+                "enter" | "return" => Key::Return,
+                "esc" | "escape" => Key::Escape,
+                "tab" => Key::Tab,
+                "space" => Key::Space,
+                "backspace" => Key::Backspace,
+                "delete" | "del" => Key::Delete,
+                "up" => Key::UpArrow,
+                "down" => Key::DownArrow,
+                "left" => Key::LeftArrow,
+                "right" => Key::RightArrow,
+                "home" => Key::Home,
+                "end" => Key::End,
+                "pageup" => Key::PageUp,
+                "pagedown" => Key::PageDown,
+                "f1" => Key::F1,
+                "f2" => Key::F2,
+                "f3" => Key::F3,
+                "f4" => Key::F4,
+                "f5" => Key::F5,
+                "f6" => Key::F6,
+                "f7" => Key::F7,
+                "f8" => Key::F8,
+                "f9" => Key::F9,
+                "f10" => Key::F10,
+                "f11" => Key::F11,
+                "f12" => Key::F12,
+                s if s.chars().count() == 1 => Key::Unicode(s.chars().next().unwrap()),
+                other => return Err(format!("unknown key \"{other}\"")),
+            })
+        })
+        .collect()
+}
+
+pub struct Control {
+    enigo: Enigo,
+    pub speed: Speed,
+}
+
+impl Control {
+    pub fn new(speed: Speed) -> Result<Control, String> {
+        Ok(Control {
+            enigo: Enigo::new(&Settings::default())
+                .map_err(|e| format!("Glide can’t control input. Allow Accessibility in Settings. ({e})"))?,
+            speed,
+        })
+    }
+
+    pub fn location(&self) -> (f64, f64) {
+        self.enigo.location().map(|(x, y)| (x as f64, y as f64)).unwrap_or((0.0, 0.0))
+    }
+
+    /// Time a glide to (x, y) takes; the overlay cursor uses the same duration.
+    pub fn travel_ms(&self, x: f64, y: f64) -> u64 {
+        let (cx, cy) = self.location();
+        ((((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / self.speed.px_per_s) * 1000.0).clamp(80.0, 900.0) as u64
+    }
+
+    /// Eased movement so the pointer glides instead of teleporting.
+    pub fn glide(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let (sx, sy) = self.location();
+        let total = Duration::from_millis(self.travel_ms(x, y));
+        let start = Instant::now();
+        loop {
+            let t = (start.elapsed().as_secs_f64() / total.as_secs_f64()).min(1.0);
+            let e = 1.0 - (1.0 - t).powi(3);
+            self.enigo
+                .move_mouse((sx + (x - sx) * e).round() as i32, (sy + (y - sy) * e).round() as i32, Coordinate::Abs)
+                .map_err(|e| e.to_string())?;
+            if t >= 1.0 {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(8));
+        }
+    }
+
+    pub fn click(&mut self, x: f64, y: f64, button: &str, double: bool) -> Result<(), String> {
+        self.glide(x, y)?;
+        let b = match button {
+            "right" => Button::Right,
+            "middle" => Button::Middle,
+            _ => Button::Left,
+        };
+        for _ in 0..if double { 2 } else { 1 } {
+            self.enigo.button(b, Direction::Click).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub fn drag(&mut self, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+        self.glide(from.0, from.1)?;
+        self.enigo.button(Button::Left, Direction::Press).map_err(|e| e.to_string())?;
+        let r = self.glide(to.0, to.1);
+        self.enigo.button(Button::Left, Direction::Release).map_err(|e| e.to_string())?;
+        r
+    }
+
+    pub fn scroll(&mut self, at: Option<(f64, f64)>, direction: &str, amount: f64) -> Result<(), String> {
+        if let Some((x, y)) = at {
+            self.glide(x, y)?;
+        }
+        let n = amount.clamp(1.0, 50.0) as i32 * 3;
+        let (len, axis) = match direction {
+            "up" => (-n, Axis::Vertical),
+            "left" => (-n, Axis::Horizontal),
+            "right" => (n, Axis::Horizontal),
+            _ => (n, Axis::Vertical),
+        };
+        self.enigo.scroll(len, axis).map_err(|e| e.to_string())
+    }
+
+    pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        if self.speed.char_delay_ms == 0 {
+            return self.enigo.text(text).map_err(|e| e.to_string());
+        }
+        for ch in text.chars() {
+            self.enigo.text(&ch.to_string()).map_err(|e| e.to_string())?;
+            sleep(Duration::from_millis(self.speed.char_delay_ms));
+        }
+        Ok(())
+    }
+
+    pub fn keys(&mut self, combo: &str) -> Result<(), String> {
+        let keys = parse_keys(combo)?;
+        for k in &keys {
+            self.enigo.key(*k, Direction::Press).map_err(|e| e.to_string())?;
+        }
+        for k in keys.iter().rev() {
+            self.enigo.key(*k, Direction::Release).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub fn pause(&self) {
+        sleep(Duration::from_millis(self.speed.pause_ms));
+    }
+}
+
+pub fn open(app: Option<&str>, url: Option<&str>) -> Result<(), String> {
+    let mut cmd = std::process::Command::new("open");
+    match (app, url) {
+        (_, Some(u)) => {
+            cmd.arg(if u.contains(':') { u.to_string() } else { format!("https://{u}") });
+        }
+        (Some(a), None) => {
+            cmd.args(["-a", a]);
+        }
+        _ => return Err("open needs app or url".into()),
+    }
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    if ok { Ok(()) } else { Err(format!("could not open {}", app.or(url).unwrap_or(""))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn keys_parse() {
+        assert_eq!(parse_keys("cmd+shift+t").unwrap(), vec![Key::Meta, Key::Shift, Key::Unicode('t')]);
+        assert_eq!(parse_keys("Enter").unwrap(), vec![Key::Return]);
+        assert!(parse_keys("hyper+q").is_err());
+    }
+}
