@@ -8,12 +8,12 @@
 
 Glide reads your screen, then clicks, types and navigates for you. Or it draws on the screen to show you how.
 
-[![CI](https://github.com/kebabmario/glide/actions/workflows/ci.yml/badge.svg)](https://github.com/kebabmario/glide/actions/workflows/ci.yml)
-[![Nightly](https://github.com/kebabmario/glide/actions/workflows/nightly.yml/badge.svg)](https://github.com/kebabmario/glide/releases/tag/nightly)
+[![CI](https://github.com/heyglide/glide/actions/workflows/ci.yml/badge.svg)](https://github.com/heyglide/glide/actions/workflows/ci.yml)
+[![Nightly](https://github.com/heyglide/glide/actions/workflows/nightly.yml/badge.svg)](https://github.com/heyglide/glide/releases/tag/nightly)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey.svg)
 
-[Download](https://github.com/kebabmario/glide/releases/latest) · [Install](docs/installing.md) · [Architecture](docs/architecture.md) · [Providers](docs/providers.md) · [Privacy](docs/privacy.md) · [Contributing](CONTRIBUTING.md)
+[Download](https://github.com/heyglide/glide/releases/latest) · [Install](docs/installing.md) · [Architecture](docs/architecture.md) · [Providers](docs/providers.md) · [Privacy](docs/privacy.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -48,9 +48,17 @@ Glide brings no AI of its own. It runs on your account with any supported provid
 
 ## Install
 
-Download the latest `Glide-<version>-arm64.zip` from [Releases](https://github.com/kebabmario/glide/releases/latest), unzip it, and move **Glide.app** to `/Applications`.
+With [Homebrew](https://brew.sh):
 
-Builds are currently signed ad hoc and are not notarized. On first launch, Control-click Glide.app and choose **Open**. See [Installing](docs/installing.md) for permissions and nightly builds.
+```bash
+brew install --cask heyglide/tap/glide
+```
+
+Homebrew clears the quarantine flag after installing, so Glide opens without a Gatekeeper prompt. Upgrade with `brew upgrade --cask glide`.
+
+Or download the latest `Glide-<version>-arm64.zip` from [Releases](https://github.com/heyglide/glide/releases/latest), unzip it, and move **Glide.app** to `/Applications`.
+
+Builds are currently signed ad hoc and are not notarized. If you install from the zip, Control-click Glide.app on first launch and choose **Open**. See [Installing](docs/installing.md) for permissions and nightly builds.
 
 ## Usage
 
@@ -67,7 +75,7 @@ Builds are currently signed ad hoc and are not notarized. On first launch, Contr
 ## Build from source
 
 ```bash
-git clone https://github.com/kebabmario/glide.git
+git clone https://github.com/heyglide/glide.git
 cd glide
 ./build.sh            # release build into build/Glide.app
 open build/Glide.app

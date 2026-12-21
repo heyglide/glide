@@ -8,10 +8,13 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 - `key_press` action for single keys (arrows, Return, Esc, Space, Tab) with a `repeat` count of up to 10. Keys are sent by virtual key code, with a 30 ms hold, so games such as 2048 register them.
 - A 250 ms pause between turns, so animations settle before the next screenshot.
+- Homebrew cask: `brew install --cask heyglide/tap/glide`. Each stable release updates the cask in `heyglide/homebrew-tap`.
 
 ### Changed
 
 - The default limit is 25 turns per task (Settings → General → Max steps per task).
+- Release builds run on `macos-latest` and are re-signed ad hoc and verified before packaging. Tags matching `v*` trigger a release.
+- The repository moved to `heyglide/glide`.
 
 ### Fixed
 
@@ -46,5 +49,5 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 - An empty or truncated model reply is no longer reported as "Done.".
 
-[Unreleased]: https://github.com/kebabmario/glide/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/kebabmario/glide/releases/tag/v0.2.0
+[Unreleased]: https://github.com/heyglide/glide/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/heyglide/glide/releases/tag/v0.2.0

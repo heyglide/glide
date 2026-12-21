@@ -57,6 +57,11 @@ jobs:
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" shell/Info.plist)
           name="Glide-${version}-nightly.$(date -u +%Y%m%d)-${GITHUB_SHA::7}-arm64"
           ./scripts/package.sh "$name"
+          hdiutil create \
+            -volname "Glide" \
+            -srcfolder build/Glide.app \
+            -ov -format UDZO \
+            "dist/$name.dmg"
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:

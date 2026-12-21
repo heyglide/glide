@@ -14,7 +14,7 @@ Only the latest release gets security fixes. Nightly builds are for testing and 
 
 **Do not open a public issue for a security problem.**
 
-Report it privately through GitHub's [private vulnerability reporting](https://github.com/kebabmario/glide/security/advisories/new). Include:
+Report it privately through GitHub's [private vulnerability reporting](https://github.com/heyglide/glide/security/advisories/new). Include:
 
 - a description of the issue and its impact;
 - steps to reproduce, or a proof of concept;
