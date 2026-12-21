@@ -37,7 +37,7 @@ Glide brings no AI of its own. It runs on your account with any supported provid
 | **Screen drawing** | Rings, arrows, boxes and freehand marks with labels, on a click-through overlay. They fade on their own; **Esc** clears them. |
 | **3D explainers** | A floating SceneKit card you can rotate and zoom, for spatial and conceptual questions. |
 | **Two-way voice** | Hold **⌃Space** to talk. Speech recognition runs on device. Replies are spoken with the system voice you choose. |
-| **Memory** | Remembers the last 8 tasks of the session (as text only), plus facts you ask it to keep in `memory.json`. You can view and edit them in Settings. |
+| **Memory** | Remembers the last 4 tasks of the session (as text only), plus facts you ask it to keep in `memory.json`. You can view and edit them in Settings. |
 | **You stay in control** | Move the mouse or type to take over. **Esc** twice stops a task. Sending, buying, posting and deleting wait for your **Allow**. |
 | **Bring your own model** | OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Groq, xAI, Mistral, Together AI, or any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp). |
 

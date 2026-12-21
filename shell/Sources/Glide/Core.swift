@@ -75,14 +75,14 @@ final class Core {
             let mine = content.applications.filter { $0.processID == getpid() }
             let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
             let bounds = CGDisplayBounds(id) // global points, top-left origin
-            let scale = min(1, 1280 / bounds.width)
+            let scale = min(1, 960 / bounds.width) // at most 960 px wide: keeps screenshot tokens under free-tier TPM limits
             let config = SCStreamConfiguration()
             config.width = Int(bounds.width * scale)
             config.height = Int(bounds.height * scale)
             config.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let rep = NSBitmapImageRep(cgImage: image)
-            guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.70]) else { return #"{"error":"encode failed"}"# }
+            guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.55]) else { return #"{"error":"encode failed"}"# }
             let out: [String: Any] = [
                 "data": jpeg.base64EncodedString(), "w": image.width, "h": image.height,
                 "x": bounds.origin.x, "y": bounds.origin.y, "width": bounds.width, "height": bounds.height,

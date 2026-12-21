@@ -284,7 +284,7 @@ struct ProviderDetail: View {
                     Button("Save", action: saveKey).disabled(key.isEmpty)
                     if model.keys[p.id] != nil { Button("Remove", role: .destructive) { model.setKey(p.id, "") } }
                 }
-                Link(p.id == "custom" ? "Get Ollama" : "Get a \(p.name) key", destination: URL(string: p.keyUrl)!).font(.callout)
+                Link(!p.needsKey ? "Get Ollama" : "Get a \(p.name) key", destination: URL(string: p.keyUrl)!).font(.callout)
             } header: { Text("API Key") } footer: { Text("Stored in your Mac’s Keychain. Glide never shows it again.") }
 
             Section {

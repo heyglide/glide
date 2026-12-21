@@ -15,9 +15,10 @@ Every provider needs a model that accepts images and supports tool calling.
 | xAI | OpenAI | `https://api.x.ai/v1` | `grok-4` |
 | Mistral | OpenAI | `https://api.mistral.ai/v1` | `pixtral-large-latest` |
 | Together AI | OpenAI | `https://api.together.xyz/v1` | `meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8` |
+| Ollama Local | OpenAI | `http://localhost:11434/v1` | `qwen2.5vl` |
 | Custom | OpenAI (or Anthropic) | `http://localhost:11434/v1` | `qwen2.5vl` |
 
-You can override the model, base URL and format for each provider. **Custom** works with Ollama, LM Studio, vLLM, llama.cpp or any other OpenAI-compatible server; a key is optional.
+You can override the model, base URL and format for each provider. **Ollama Local** needs no key and has no rate limits: install Ollama and run `ollama pull qwen2.5vl`. **Custom** works with Ollama, LM Studio, vLLM, llama.cpp or any other OpenAI-compatible server; a key is optional.
 
 ## Thinking
 
@@ -36,9 +37,9 @@ On **Auto** or **Off**, Gemini and NVIDIA NIM run in low-latency mode: thinking 
 
 ## Retries and failover
 
-- **HTTP 429** is logged and retried once after 1.5 s.
+- **HTTP 429** is never retried, and never fails over. The task stops at once, and the HUD shows the `Retry-After` seconds, or the provider’s rate-limit message.
 - **HTTP 5xx** is retried after 1.5 s, 4 s and 8 s.
-- **Gemini to NVIDIA failover.** When Gemini is the active provider and an NVIDIA key is set (in the Keychain or as `NVIDIA_API_KEY`), Gemini requests fail fast after 4 s. A failed turn is then retried on `nvidia/nemotron-nano-12b-v2-vl`.
+- **Gemini to NVIDIA failover.** When Gemini is the active provider and an NVIDIA key is set (in the Keychain or as `NVIDIA_API_KEY`), Gemini requests fail fast after 4 s. A failed turn (other than a 429) is then retried on `nvidia/nemotron-nano-12b-v2-vl`.
 
 ## Choosing a model
 

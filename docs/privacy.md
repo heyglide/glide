@@ -6,7 +6,7 @@ Glide runs on your Mac and talks only to the AI provider you configure. It has n
 
 | Data | Sent to | When |
 |---|---|---|
-| A screenshot of the current screen (1280 px, JPEG) | Your configured provider | Only while a task you started is running |
+| A screenshot of the current screen (at most 960 px wide, JPEG) | Your configured provider | Only while a task you started is running |
 | Your request, and text summaries of up to 8 earlier tasks | Your configured provider | With each model call |
 | Saved facts from `memory.json` (about 300 tokens at most) | Your configured provider | In the system prompt of each task |
 

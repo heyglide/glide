@@ -110,6 +110,16 @@ pub const CATALOG: &[Info] = &[
         needs_key: true,
     },
     Info {
+        id: "ollama",
+        name: "Ollama Local",
+        base_url: "http://localhost:11434/v1",
+        format: "openai",
+        model: "qwen2.5vl",
+        key_url: "https://ollama.com/download",
+        hint: "Free models on this Mac, no key and no rate limits. Run `ollama pull qwen2.5vl` first.",
+        needs_key: false,
+    },
+    Info {
         id: "custom",
         name: "Custom",
         base_url: "http://localhost:11434/v1",
@@ -133,7 +143,7 @@ pub struct Provider {
     pub model: String,
     pub key: String,
     pub thinking: String,
-    /// Give up after 4 s or on the first 429 so the caller can fail over to another provider.
+    /// Give up after 4 s so the caller can fail over to another provider.
     pub fail_fast: bool,
 }
 
@@ -275,11 +285,14 @@ fn req(p: &Provider, path: &str) -> ureq::RequestBuilder<ureq::typestate::WithBo
 struct HttpError {
     status: u16,
     msg: String,
+    /// Seconds from the Retry-After header, when the provider sent one.
+    retry_after: Option<u64>,
 }
 
 fn finish(mut res: ureq::http::Response<ureq::Body>) -> Result<Value, HttpError> {
     let status = res.status().as_u16();
-    let body = res.body_mut().read_to_string().map_err(|e| HttpError { status: 0, msg: e.to_string() })?;
+    let retry_after = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok());
+    let body = res.body_mut().read_to_string().map_err(|e| HttpError { status: 0, msg: e.to_string(), retry_after: None })?;
     let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if status >= 400 {
         log(&format!("HTTP {status}: {}", body.chars().take(2000).collect::<String>()));
@@ -291,7 +304,7 @@ fn finish(mut res: ureq::http::Response<ureq::Body>) -> Result<Value, HttpError>
             .and_then(Value::as_str)
             .map(str::to_string)
             .unwrap_or_else(|| body.chars().take(300).collect());
-        return Err(HttpError { status, msg });
+        return Err(HttpError { status, msg, retry_after });
     }
     Ok(v)
 }
@@ -315,16 +328,17 @@ pub fn last_status() -> u16 {
     LAST_STATUS.with(|c| c.get())
 }
 
-/// POST with retries: busy or starting servers (429, 5xx) often answer on the next try.
+/// POST with retries for busy or starting servers (5xx). Never on 429: a retry spends the
+/// same tokens-per-minute budget again, so the caller stops and tells the user how long to wait.
 fn post(p: &Provider, path: &str, body: &Value) -> Result<Value, String> {
-    // 5xx: NIM cold starts need the longer waits. 429: one short retry, never a long silent stall.
+    // 5xx: NIM cold starts need the longer waits.
     let waits = [1500u64, 4000, 8000];
     for attempt in 0..=waits.len() {
         let mut r = req(p, path);
         if p.fail_fast {
             r = r.config().timeout_global(Some(Duration::from_secs(4))).build();
         }
-        let res = r.send_json(body).map_err(|e| HttpError { status: 0, msg: e.to_string() }).and_then(finish);
+        let res = r.send_json(body).map_err(|e| HttpError { status: 0, msg: e.to_string(), retry_after: None }).and_then(finish);
         LAST_STATUS.with(|c| {
             c.set(match &res {
                 Ok(_) => 200,
@@ -333,14 +347,6 @@ fn post(p: &Provider, path: &str, body: &Value) -> Result<Value, String> {
         });
         match res {
             Ok(v) => return Ok(v),
-            Err(e) if e.status == 429 => {
-                if p.fail_fast || attempt > 0 {
-                    log(&format!("HTTP 429 Too Many Requests from {} ({}); giving up", p.id, p.model));
-                    return Err(describe(p, e));
-                }
-                log(&format!("HTTP 429 Too Many Requests from {} ({}); retrying once in 1500ms", p.id, p.model));
-                std::thread::sleep(Duration::from_millis(1500));
-            }
             Err(e) if !p.fail_fast && matches!(e.status, 500 | 502 | 503 | 504 | 529) && attempt < waits.len() => {
                 log(&format!("HTTP {} from {}; retrying in {}ms", e.status, p.id, waits[attempt]));
                 std::thread::sleep(Duration::from_millis(waits[attempt]));
@@ -356,7 +362,13 @@ fn describe(p: &Provider, e: HttpError) -> String {
         0 => format!("Can’t reach {}: {}", p.base_url, e.msg),
         401 | 403 => format!("The API key was refused ({}). Check it in Settings → AI Providers.", e.status),
         404 => format!("Model “{}” wasn’t found ({}). Choose another in Settings → AI Providers.", p.model, e.msg),
-        429 => format!("Rate limited by the provider (HTTP 429). {}", e.msg),
+        429 => {
+            let who = info(&p.id).map_or(p.id.as_str(), |i| i.name);
+            match e.retry_after {
+                Some(s) => format!("Rate limited by {who} (HTTP 429). Try again in {s} s. {}", e.msg),
+                None => format!("Rate limited by {who} (HTTP 429): {}", e.msg),
+            }
+        }
         500..=599 => format!(
             "The provider is busy or still starting “{}” ({}). Glide retried 3 times. Try again, or pick a smaller model. Details: {}",
             p.model, e.status, e.msg
@@ -693,6 +705,13 @@ mod thinking_tests {
         let mut b = json!({"max_tokens": 2048});
         low_latency(&prov("gemini", "openai", "gemini-3.5-flash-lite", "auto"), &mut b);
         assert_eq!(b["extra_body"]["google"]["thinking_config"], json!({"thinking_level": "minimal"}));
+    }
+    #[test]
+    fn rate_limit_shows_retry_after() {
+        let p = prov("gemini", "openai", "m", "auto");
+        let e = |retry_after| HttpError { status: 429, msg: "Quota exceeded.".into(), retry_after };
+        assert_eq!(describe(&p, e(Some(17))), "Rate limited by Google Gemini (HTTP 429). Try again in 17 s. Quota exceeded.");
+        assert_eq!(describe(&p, e(None)), "Rate limited by Google Gemini (HTTP 429): Quota exceeded.");
     }
     #[test]
     fn parses_flat_action_json() {

@@ -34,8 +34,8 @@ Events from the core include `state`, `say`, `cursor`, `ripple`, `annotate`, `ex
 
 `Agent::run` starts a background thread for each task.
 
-1. **Context.** The system prompt holds the screen size, the user's custom instructions, and saved facts from `memory.json` (about 300 tokens at most). It is followed by the session history: up to 8 earlier tasks, as text only.
-2. **Capture.** The shell's capture callback returns a JPEG of the current screen at 1280 px wide and quality 70. Glide's own windows are left out of it. Only the newest screenshot is kept in the request.
+1. **Context.** The system prompt holds the screen size, the user's custom instructions, and saved facts from `memory.json` (about 300 tokens at most). It is followed by the session history: up to 4 earlier tasks, as text only.
+2. **Capture.** The shell's capture callback returns a JPEG of the current screen at most 960 px wide and quality 55. Glide's own windows are left out of it. Only the newest screenshot is kept in the request; earlier turns of the session (the last 4 tasks) are sent as text only.
 3. **Model call.** `providers::chat` sends the request in OpenAI or Anthropic format with the tool schema. Per-turn latency goes to `~/Library/Logs/Glide/core.log`.
 4. **Tools.** Each tool call goes through a gate. The gate pauses while the user is moving the mouse or typing, stops on abort, and asks for confirmation before sensitive actions. Then the call runs.
 5. **Finish.** The loop repeats until the model calls `done`, or replies with text only. An empty or truncated reply is an error, never a silent success.

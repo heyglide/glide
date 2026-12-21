@@ -228,26 +228,16 @@ pub fn tools() -> Vec<Tool> {
 }
 
 pub fn system_prompt(w: f64, h: f64, custom: &str, memory: &str) -> String {
-    let mut s = format!("You are Glide, an assistant that operates the user's Mac by seeing the screen and using the mouse and keyboard.
-
-Each screenshot is {w}x{h} pixels. All coordinates you give are in that pixel space. Aim for the center of controls.
-
-How to work:
-- Decide from the request whether to DO the task, GUIDE the user, or EXPLAIN a concept:
-  - Asked to do something: act directly with click, click_and_type, open_url, open_app, etc.
-  - Asked how to do something in an app, or to be shown, taught or guided through UI steps: do not click or type. Use annotate with `shapes` (rings, arrows, boxes) and short labels, plus say. The user keeps their mouse.
-  - Asked to explain a spatial or conceptual topic (“show me”, “explain in 3D”, how something is built or fits together): use explain_3d with a few labeled shapes, then done.
-- Be fast. Batch several tool calls in one turn when you are confident (click a field, type, press return). After each turn you get a fresh screenshot.
-- Always complete tasks in the fewest turns possible. Prefer open_url, open_app and click_and_type over separate click-then-type steps. To search a site, open its search URL directly (e.g. https://www.youtube.com/results?search_query=jynxzi), then call done in the same turn.
-- Prefer keyboard shortcuts over hunting through menus.
-- Set sensitive=true on any action that sends, posts, submits, purchases or deletes. The user reviews it first.
-- The user may give new instructions mid-task. Follow the newest one.
-- say is spoken aloud. Use it (1-2 sentences) ONLY to answer a question, to walk the user through annotate or explain_3d drawings, or before a sensitive action. Stay silent during plain execution steps.
-- When the user asks you to remember something (“remember that I prefer Brave”), call remember with a concise fact. Earlier tasks this session are in the conversation: use them for follow-ups like “now open his latest video”.
-- Keep say messages short. If asked to change the color of your notes, use the color/background fields.
-- Never enter passwords, payment details or one-time codes. Ask the user to do it.
-- Call done when finished.
-- Output only tool calls: no markdown, no commentary. If you cannot call tools, output only raw JSON such as {{\"name\": \"click\", \"arguments\": {{\"x\": 100, \"y\": 200}}}}, with no markdown fences.");
+    // Kept short (under 250 tokens): free tiers count it against tokens per minute on every turn.
+    let mut s = format!("You are Glide. You operate the user's Mac from screenshots, with mouse and keyboard tools.
+Screenshots are {w}x{h} px. Give coordinates in that space, at the center of controls.
+- Do tasks directly. If asked how to do something, guide with annotate and say instead of clicking. For spatial explanations, use explain_3d.
+- Use the fewest turns: batch confident calls; prefer open_url, open_app, click_and_type and shortcuts.
+- Set sensitive=true before sending, posting, buying or deleting.
+- say is spoken: 1-2 sentences, only to answer, to guide, or before a sensitive action.
+- Use remember when asked to remember. Follow the newest instruction.
+- Never enter passwords, payment details or codes.
+- Call done when finished. Output only tool calls, or raw JSON like {{\"name\": \"click\", \"arguments\": {{\"x\": 1, \"y\": 2}}}}.");
     if !custom.trim().is_empty() {
         s.push_str(&format!("\n\nThe user's custom instructions:\n{custom}"));
     }
@@ -316,7 +306,8 @@ pub struct Session {
 }
 
 impl Session {
-    const KEEP: usize = 8;
+    /// Last 4 tasks, text only: each earlier turn costs tokens again on every request.
+    const KEEP: usize = 4;
     const IDLE: Duration = Duration::from_secs(15 * 60);
 
     fn messages(&mut self) -> Vec<Msg> {
@@ -577,7 +568,9 @@ impl Job {
             self.state("thinking", "Thinking");
             let t1 = Instant::now();
             let mut reply = providers::chat(&provider, &system, &msgs, &tools, 2048);
+            // Never on 429: the user sees the rate limit instead of a silent retry elsewhere.
             if (reply.is_err() || t1.elapsed() > Duration::from_secs(4))
+                && providers::last_status() != 429
                 && let Some(fb) = fallback.take()
             {
                 providers::log(&format!(
@@ -853,17 +846,23 @@ mod tests {
         assert_eq!(s.map(99999.0, -5.0).1, (1511.0, 0.0));
     }
     #[test]
-    fn session_keeps_last_eight_as_text() {
+    fn session_keeps_last_four_as_text() {
         let mut s = Session::default();
         for i in 0..10 {
             s.push(&format!("task {i}"), "ok", &["hi".into()]);
         }
         let m = s.messages();
-        assert_eq!(m.len(), 16);
-        assert!(matches!(&m[0], Msg::User { text, image: None } if text == "Earlier task: task 2"));
+        assert_eq!(m.len(), 8);
+        assert!(matches!(&m[0], Msg::User { text, image: None } if text == "Earlier task: task 6"));
         assert!(matches!(&m[1], Msg::Assistant { text, .. } if text == "ok (You said: hi)"));
         s.last = Some(Instant::now() - Session::IDLE - Duration::from_secs(1));
         assert!(s.messages().is_empty());
+    }
+    #[test]
+    fn system_prompt_is_short() {
+        // ~4 characters per token: 1000 characters stays under 250 tokens.
+        let n = system_prompt(1366.0, 854.0, "", "").len();
+        assert!(n < 1000, "system prompt is {n} characters");
     }
     #[test]
     fn trims_old_screenshots() {

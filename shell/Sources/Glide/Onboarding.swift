@@ -96,9 +96,9 @@ struct OnboardingView: View {
                 }
             }
             HStack {
-                SecureField("API key", text: $key, prompt: Text(pick == "custom" ? "Optional for local models" : "Paste your \(model.info(pick)?.name ?? "") key"))
+                SecureField("API key", text: $key, prompt: Text(model.info(pick)?.needsKey == false ? "Optional for local models" : "Paste your \(model.info(pick)?.name ?? "") key"))
                     .textFieldStyle(.roundedBorder).controlSize(.large)
-                if let p = model.info(pick) { Link(pick == "custom" ? "Get Ollama" : "Get a key", destination: URL(string: p.keyUrl)!) }
+                if let p = model.info(pick) { Link(!p.needsKey ? "Get Ollama" : "Get a key", destination: URL(string: p.keyUrl)!) }
             }
             if let s = status { Label(s.text, systemImage: s.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(s.ok ? .green : .red).font(.callout) }
             HStack(spacing: 10) {
