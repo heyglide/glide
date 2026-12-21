@@ -133,6 +133,15 @@ pub fn tools() -> Vec<Tool> {
             parameters: obj(json!({"keys": {"type": "string"}, "sensitive": sensitive}), &["keys"]),
         },
         Tool {
+            name: "key_press",
+            description: "Press one key, optionally several times. Use for games and lists (arrow keys in 2048, Tetris, menus). Prefer repeat over several calls.",
+            parameters: obj(
+                json!({"key": {"type": "string", "enum": ["up", "down", "left", "right", "enter", "escape", "space", "tab"]},
+                       "repeat": {"type": "integer", "minimum": 1, "maximum": 10}}),
+                &["key"],
+            ),
+        },
+        Tool {
             name: "scroll",
             description: "Scroll, optionally at a point.",
             parameters: obj(
@@ -233,6 +242,7 @@ pub fn system_prompt(w: f64, h: f64, custom: &str, memory: &str) -> String {
 Screenshots are {w}x{h} px. Give coordinates in that space, at the center of controls.
 - Do tasks directly. If asked how to do something, guide with annotate and say instead of clicking. For spatial explanations, use explain_3d.
 - Use the fewest turns: batch confident calls; prefer open_url, open_app, click_and_type and shortcuts.
+- For games and menus, use key_press with repeat.
 - Set sensitive=true before sending, posting, buying or deleting.
 - say is spoken: 1-2 sentences, only to answer, to guide, or before a sensitive action.
 - Use remember when asked to remember. Follow the newest instruction.
@@ -282,6 +292,7 @@ fn label(c: &ToolCall) -> String {
             format!("Typing “{short}{}”", if t.chars().count() > 28 { "…" } else { "" })
         }
         "key" => format!("Pressing {}", s("keys")),
+        "key_press" => format!("Pressing {}", s("key")),
         "scroll" => format!("Scrolling {}", a["direction"].as_str().unwrap_or("down")),
         "open" => format!("Opening {}", if a["app"].is_string() { s("app") } else { s("url") }),
         "open_url" => format!("Opening {}", s("url")),
@@ -371,28 +382,34 @@ impl Agent {
         let sh = self.shared.clone();
         if sh.running.load(SeqCst) {
             self.host.emit(json!({"type": "say", "from": "user", "text": task}));
-            sh.pending.lock().unwrap().push(task);
+            sh.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(task);
             return;
         }
         sh.running.store(true, SeqCst);
         sh.aborted.store(false, SeqCst);
         sh.taken_over.store(false, SeqCst);
-        sh.pending.lock().unwrap().clear();
-        sh.holds.lock().unwrap().clear();
-        *sh.last_user.lock().unwrap() = None;
+        sh.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        sh.holds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        *sh.last_user.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         let (store, host) = (self.store.clone(), self.host.clone());
         std::thread::spawn(move || {
             let mut job =
                 Job { sh: sh.clone(), store, host: host.clone(), tokens: (0, 0), warned: (false, false), said: Default::default() };
             host.emit(json!({"type": "say", "from": "user", "text": task}));
             let started = Instant::now();
-            let (summary, error) = match job.run(&task) {
+            // A panic here must never take the app down or leave Glide stuck in "running".
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.run(&task)))
+                .unwrap_or_else(|p| Err(Err(format!("Internal error: {}", panic_text(&p)))));
+            let (summary, error) = match result {
                 Ok(s) => (s, None),
                 Err(Ok(Stopped)) => ("Stopped.".to_string(), None),
                 Err(Err(e)) => (String::new(), Some(e)),
             };
+            if let Some(e) = &error {
+                providers::log(&format!("Task failed: {e}"));
+            }
             let outcome = error.as_ref().map(|e| format!("Failed: {e}")).unwrap_or(summary.clone());
-            sh.session.lock().unwrap().push(&task, &outcome, &job.said.borrow());
+            sh.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(&task, &outcome, &job.said.borrow());
             let secs = started.elapsed().as_secs();
             job.store.add_usage(&job.store.get().provider, 0, 0, secs, 1);
             sh.running.store(false, SeqCst);
@@ -404,17 +421,17 @@ impl Agent {
 
     pub fn stop(&self) {
         self.shared.aborted.store(true, SeqCst);
-        if let Some(tx) = self.shared.confirm.lock().unwrap().take() {
+        if let Some(tx) = self.shared.confirm.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             let _ = tx.send(false);
         }
     }
     pub fn respond(&self, ok: bool) {
-        if let Some(tx) = self.shared.confirm.lock().unwrap().take() {
+        if let Some(tx) = self.shared.confirm.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             let _ = tx.send(ok);
         }
     }
     pub fn continue_usage(&self) {
-        self.shared.holds.lock().unwrap().remove("usage");
+        self.shared.holds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove("usage");
     }
 
     /// The user moved the mouse or typed: pause until they stop.
@@ -423,11 +440,18 @@ impl Agent {
         if !sh.running.load(SeqCst) {
             return;
         }
-        *sh.last_user.lock().unwrap() = Some(Instant::now());
+        *sh.last_user.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
         if !sh.taken_over.swap(true, SeqCst) {
             self.host.emit(json!({"type": "state", "status": "paused", "label": "You’re in control. Glide resumes when you stop."}));
         }
     }
+}
+
+pub fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| p.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
 }
 
 type Flow<T> = Result<T, Result<Stopped, String>>;
@@ -445,7 +469,7 @@ impl Job {
     fn state(&self, status: &str, label: &str) {
         let v = json!({"type": "state", "status": status, "label": label});
         if !["paused"].contains(&status) {
-            *self.sh.resume.lock().unwrap() = v.clone();
+            *self.sh.resume.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = v.clone();
         }
         self.host.emit(v);
     }
@@ -463,11 +487,16 @@ impl Job {
             if self.sh.aborted.load(SeqCst) {
                 return Err(Ok(Stopped));
             }
-            let idle = self.sh.last_user.lock().unwrap().is_none_or(|t| t.elapsed() >= Duration::from_millis(1500));
+            let idle = self
+                .sh
+                .last_user
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(1500));
             if idle && self.sh.taken_over.swap(false, SeqCst) {
-                self.host.emit(self.sh.resume.lock().unwrap().clone());
+                self.host.emit(self.sh.resume.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone());
             }
-            if idle && self.sh.holds.lock().unwrap().is_empty() {
+            if idle && self.sh.holds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty() {
                 return Ok(());
             }
             sleep(Duration::from_millis(60));
@@ -476,7 +505,7 @@ impl Job {
 
     fn confirm(&self, label: &str) -> Flow<bool> {
         let (tx, rx) = mpsc::channel();
-        *self.sh.confirm.lock().unwrap() = Some(tx);
+        *self.sh.confirm.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tx);
         self.state("confirm", label);
         let ok = rx.recv().unwrap_or(false);
         if self.sh.aborted.load(SeqCst) {
@@ -497,7 +526,7 @@ impl Job {
         }
         if total * 2 >= limit && !self.warned.0 {
             self.warned.0 = true;
-            self.sh.holds.lock().unwrap().insert("usage");
+            self.sh.holds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert("usage");
             self.state("usage", &format!("Half of this task’s {limit}-token limit is used. Continue?"));
         } else if total >= limit && !self.warned.1 {
             self.warned.1 = true;
@@ -545,10 +574,15 @@ impl Job {
         let mut control = Control::new(control::speed(&s.action_speed, s.mouse_speed)).map_err(Err)?;
         let tools = tools();
         // Earlier tasks this session, as text only (no screenshots), so follow-ups have context.
-        let mut msgs: Vec<Msg> = self.sh.session.lock().unwrap().messages();
+        let mut msgs: Vec<Msg> = self.sh.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).messages();
         let mut system = String::new();
         let mut nudged = false;
-        for step in 0..s.max_steps.max(1) {
+        let turns = s.max_steps.clamp(1, 300);
+        for step in 0..turns {
+            if step > 0 {
+                // Let animations (game tiles, page loads) settle before the next screenshot.
+                std::thread::sleep(Duration::from_millis(250));
+            }
             self.gate()?;
             self.state("looking", "Looking at your screen");
             let t0 = Instant::now();
@@ -558,7 +592,7 @@ impl Job {
                 system = system_prompt(shot.w, shot.h, &s.custom_instructions, &self.store.memory_prompt());
             }
             let mut text = if step == 0 { format!("Task: {task}") } else { "Here is the screen now.".into() };
-            for p in self.sh.pending.lock().unwrap().drain(..) {
+            for p in self.sh.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain(..) {
                 text.push_str(&format!("\nNew instruction from the user (takes priority): {p}"));
             }
             msgs.push(Msg::User { text, image: Some(shot.data.clone()) });
@@ -674,7 +708,7 @@ impl Job {
                 return Ok(s);
             }
         }
-        Ok("Stopped after reaching the step limit.".into())
+        Ok(format!("Stopped after {turns} turns, the limit set in Settings → General."))
     }
 
     /// Returns Some(summary) when the model calls done.
@@ -732,6 +766,18 @@ impl Job {
             }
             "type" => e(ctl.type_text(a["text"].as_str().unwrap_or("")))?,
             "key" => e(ctl.keys(a["keys"].as_str().unwrap_or("")))?,
+            "key_press" => {
+                let name = a["key"].as_str().unwrap_or("");
+                let code = control::virtual_key(name).ok_or_else(|| Err(format!("unknown key \"{name}\" for key_press")))?;
+                let n = a["repeat"].as_u64().unwrap_or(1).clamp(1, 10);
+                for i in 0..n {
+                    if i > 0 {
+                        self.gate()?; // Esc twice or a takeover stops a run of presses at once.
+                        std::thread::sleep(Duration::from_millis(60));
+                    }
+                    e(ctl.key_press(code))?;
+                }
+            }
             "scroll" => {
                 let at = if num("x").is_some() {
                     let (g, l) = xy("x", "y")?;

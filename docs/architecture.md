@@ -38,13 +38,15 @@ Events from the core include `state`, `say`, `cursor`, `ripple`, `annotate`, `ex
 2. **Capture.** The shell's capture callback returns a JPEG of the current screen at most 960 px wide and quality 55. Glide's own windows are left out of it. Only the newest screenshot is kept in the request; earlier turns of the session (the last 4 tasks) are sent as text only.
 3. **Model call.** `providers::chat` sends the request in OpenAI or Anthropic format with the tool schema. Per-turn latency goes to `~/Library/Logs/Glide/core.log`.
 4. **Tools.** Each tool call goes through a gate. The gate pauses while the user is moving the mouse or typing, stops on abort, and asks for confirmation before sensitive actions. Then the call runs.
-5. **Finish.** The loop repeats until the model calls `done`, or replies with text only. An empty or truncated reply is an error, never a silent success.
+5. **Pacing.** Glide waits 250 ms between turns, so animations settle. The number of turns is capped by the **Max steps per task** setting (default 25).
+6. **Finish.** The loop repeats until the model calls `done`, or replies with text only. An empty or truncated reply is an error, never a silent success.
 
 ### Tools
 
 | Tool | Effect |
 |---|---|
 | `click`, `move`, `drag`, `scroll`, `type`, `key`, `wait` | Basic input, done through the visible Glide cursor |
+| `key_press` | One key (arrows, Return, Esc, Space, Tab) by virtual key code, repeated up to 10 times. Used for games and lists. |
 | `open_url`, `open_app`, `click_and_type` | Compound actions that save turns |
 | `annotate`, `clear_annotations` | Draw rings, arrows, boxes and freehand marks with labels on the overlay |
 | `explain_3d` | Open a rotatable SceneKit scene built from simple shapes |
@@ -55,6 +57,8 @@ Events from the core include `state`, `say`, `cursor`, `ripple`, `annotate`, `ex
 Any action may also carry optional `say` and `remember` fields.
 
 Coordinates may be in screenshot pixels, or normalized to the 0–1 range.
+
+All synthetic input goes through `control::on_main`, which runs each event on the main thread. macOS asserts that keyboard-layout lookups (HIToolbox) happen there.
 
 ## Shell
 

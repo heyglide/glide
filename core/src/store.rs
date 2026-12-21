@@ -73,7 +73,7 @@ impl Default for Settings {
             action_speed: "balanced".into(),
             mouse_speed: 1.0,
             confirm_sensitive: true,
-            max_steps: 60,
+            max_steps: 25,
             session_token_limit: 0,
             panel_position: "center".into(),
             voice_locale: String::new(),
@@ -118,12 +118,12 @@ impl Store {
     }
 
     pub fn get(&self) -> Settings {
-        self.settings.lock().unwrap().clone()
+        self.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     /// Shallow-merge a JSON patch into the settings and save.
     pub fn patch(&self, patch: &serde_json::Value) -> Result<Settings, String> {
-        let mut s = self.settings.lock().unwrap();
+        let mut s = self.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut v = serde_json::to_value(&*s).unwrap();
         if let (Some(dst), Some(src)) = (v.as_object_mut(), patch.as_object()) {
             for (k, val) in src {
@@ -136,7 +136,7 @@ impl Store {
     }
 
     pub fn add_usage(&self, provider: &str, input: u64, output: u64, seconds: u64, session: u64) {
-        let mut s = self.settings.lock().unwrap();
+        let mut s = self.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let u = s.usage.entry(provider.to_string()).or_default();
         u.input += input;
         u.output += output;
@@ -146,11 +146,11 @@ impl Store {
     }
 
     pub fn memory(&self) -> Vec<String> {
-        self.memory.lock().unwrap().clone()
+        self.memory.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     pub fn set_memory(&self, facts: Vec<String>) {
-        let mut m = self.memory.lock().unwrap();
+        let mut m = self.memory.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *m = facts.into_iter().map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect();
         let n = m.len();
         if n > MAX_FACTS {
@@ -204,14 +204,14 @@ impl Store {
     }
 
     pub fn key(&self, provider: &str) -> String {
-        if let Some(k) = self.keys.lock().unwrap().get(provider) {
+        if let Some(k) = self.keys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(provider) {
             return k.clone();
         }
         let k = security_framework::passwords::get_generic_password(SERVICE, provider)
             .ok()
             .and_then(|b| String::from_utf8(b).ok())
             .unwrap_or_default();
-        self.keys.lock().unwrap().insert(provider.to_string(), k.clone());
+        self.keys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(provider.to_string(), k.clone());
         k
     }
 
@@ -227,7 +227,7 @@ impl Store {
             security_framework::passwords::set_generic_password(SERVICE, provider, key.as_bytes())
         };
         r.map_err(|e| e.to_string())?;
-        self.keys.lock().unwrap().insert(provider.to_string(), key.to_string());
+        self.keys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(provider.to_string(), key.to_string());
         Ok(())
     }
 

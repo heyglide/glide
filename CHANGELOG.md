@@ -4,6 +4,21 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- `key_press` action for single keys (arrows, Return, Esc, Space, Tab) with a `repeat` count of up to 10. Keys are sent by virtual key code, with a 30 ms hold, so games such as 2048 register them.
+- A 250 ms pause between turns, so animations settle before the next screenshot.
+
+### Changed
+
+- The default limit is 25 turns per task (Settings → General → Max steps per task).
+
+### Fixed
+
+- Crash (SIGTRAP) when Glide pressed a letter key, for example while playing 2048. macOS requires keyboard-layout lookups on the main thread, so all synthetic mouse and keyboard events are now posted on the main thread.
+- A panic in the core is now reported as an error instead of crashing the app or leaving a task stuck as running.
+- Screen capture no longer force-unwraps the display or the JSON encoding.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

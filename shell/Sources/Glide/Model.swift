@@ -15,7 +15,7 @@ struct Settings: Codable, Equatable {
     var actionSpeed = "balanced"
     var mouseSpeed = 1.0
     var confirmSensitive = true
-    var maxSteps = 60
+    var maxSteps = 25
     var sessionTokenLimit = 0
     var panelPosition = "center"
     var voiceLocale = ""

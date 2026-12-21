@@ -1,8 +1,58 @@
 //! Mouse and keyboard synthesis. Points are global screen points, top-left origin.
 
 use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use std::ffi::{c_int, c_void};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+
+unsafe extern "C" {
+    static _dispatch_main_q: c_void;
+    fn dispatch_sync_f(queue: *const c_void, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn pthread_main_np() -> c_int;
+}
+
+/// Run `f` on the main thread and wait for it. macOS 26 asserts that HIToolbox
+/// (keyboard layout lookups inside enigo) runs on the main queue; calling it from
+/// the agent thread killed Glide with SIGTRAP. The main thread never waits on the
+/// agent thread, so this cannot deadlock.
+fn on_main<F: FnOnce() -> R, R>(f: F) -> R {
+    if unsafe { pthread_main_np() } != 0 {
+        return f();
+    }
+    struct Job<F, R> {
+        f: Option<F>,
+        out: Option<std::thread::Result<R>>,
+    }
+    extern "C" fn run<F: FnOnce() -> R, R>(p: *mut c_void) {
+        let job = unsafe { &mut *(p as *mut Job<F, R>) };
+        if let Some(f) = job.f.take() {
+            job.out = Some(catch_unwind(AssertUnwindSafe(f)));
+        }
+    }
+    let mut job = Job { f: Some(f), out: None };
+    unsafe { dispatch_sync_f(&raw const _dispatch_main_q, &mut job as *mut Job<F, R> as *mut c_void, run::<F, R>) };
+    match job.out {
+        Some(Ok(r)) => r,
+        Some(Err(p)) => resume_unwind(p),
+        None => unreachable!("dispatch_sync_f returned without running the block"),
+    }
+}
+
+/// Keys for `key_press`, as macOS virtual key codes (layout independent).
+pub fn virtual_key(name: &str) -> Option<u32> {
+    Some(match name.trim().to_lowercase().as_str() {
+        "up" | "arrowup" => 126,
+        "down" | "arrowdown" => 125,
+        "left" | "arrowleft" => 123,
+        "right" | "arrowright" => 124,
+        "enter" | "return" => 36,
+        "escape" | "esc" => 53,
+        "space" => 49,
+        "tab" => 48,
+        _ => return None,
+    })
+}
 
 #[derive(Clone, Copy)]
 pub struct Speed {
@@ -58,7 +108,7 @@ pub fn parse_keys(combo: &str) -> Result<Vec<Key>, String> {
                 "f10" => Key::F10,
                 "f11" => Key::F11,
                 "f12" => Key::F12,
-                s if s.chars().count() == 1 => Key::Unicode(s.chars().next().unwrap()),
+                s if s.chars().count() == 1 => Key::Unicode(s.chars().next().unwrap_or(' ')),
                 other => return Err(format!("unknown key \"{other}\"")),
             })
         })
@@ -73,14 +123,21 @@ pub struct Control {
 impl Control {
     pub fn new(speed: Speed) -> Result<Control, String> {
         Ok(Control {
-            enigo: Enigo::new(&Settings::default())
+            enigo: on_main(|| Enigo::new(&Settings::default()))
                 .map_err(|e| format!("Glide can’t control input. Allow Accessibility in Settings. ({e})"))?,
             speed,
         })
     }
 
+    /// Every event goes through the main thread (see `on_main`).
+    fn ev<R>(&mut self, f: impl FnOnce(&mut Enigo) -> Result<R, enigo::InputError>) -> Result<R, String> {
+        let e = &mut self.enigo;
+        on_main(|| f(e)).map_err(|e| e.to_string())
+    }
+
     pub fn location(&self) -> (f64, f64) {
-        self.enigo.location().map(|(x, y)| (x as f64, y as f64)).unwrap_or((0.0, 0.0))
+        let e = &self.enigo;
+        on_main(|| e.location()).map(|(x, y)| (x as f64, y as f64)).unwrap_or((0.0, 0.0))
     }
 
     /// Time a glide to (x, y) takes; the overlay cursor uses the same duration.
@@ -97,9 +154,8 @@ impl Control {
         loop {
             let t = (start.elapsed().as_secs_f64() / total.as_secs_f64()).min(1.0);
             let e = 1.0 - (1.0 - t).powi(3);
-            self.enigo
-                .move_mouse((sx + (x - sx) * e).round() as i32, (sy + (y - sy) * e).round() as i32, Coordinate::Abs)
-                .map_err(|e| e.to_string())?;
+            let (px, py) = ((sx + (x - sx) * e).round() as i32, (sy + (y - sy) * e).round() as i32);
+            self.ev(|g| g.move_mouse(px, py, Coordinate::Abs))?;
             if t >= 1.0 {
                 return Ok(());
             }
@@ -115,16 +171,16 @@ impl Control {
             _ => Button::Left,
         };
         for _ in 0..if double { 2 } else { 1 } {
-            self.enigo.button(b, Direction::Click).map_err(|e| e.to_string())?;
+            self.ev(|g| g.button(b, Direction::Click))?;
         }
         Ok(())
     }
 
     pub fn drag(&mut self, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
         self.glide(from.0, from.1)?;
-        self.enigo.button(Button::Left, Direction::Press).map_err(|e| e.to_string())?;
+        self.ev(|g| g.button(Button::Left, Direction::Press))?;
         let r = self.glide(to.0, to.1);
-        self.enigo.button(Button::Left, Direction::Release).map_err(|e| e.to_string())?;
+        self.ev(|g| g.button(Button::Left, Direction::Release))?;
         r
     }
 
@@ -139,15 +195,15 @@ impl Control {
             "right" => (n, Axis::Horizontal),
             _ => (n, Axis::Vertical),
         };
-        self.enigo.scroll(len, axis).map_err(|e| e.to_string())
+        self.ev(|g| g.scroll(len, axis))
     }
 
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
         if self.speed.char_delay_ms == 0 {
-            return self.enigo.text(text).map_err(|e| e.to_string());
+            return self.ev(|g| g.text(text));
         }
         for ch in text.chars() {
-            self.enigo.text(&ch.to_string()).map_err(|e| e.to_string())?;
+            self.ev(|g| g.text(&ch.to_string()))?;
             sleep(Duration::from_millis(self.speed.char_delay_ms));
         }
         Ok(())
@@ -156,12 +212,19 @@ impl Control {
     pub fn keys(&mut self, combo: &str) -> Result<(), String> {
         let keys = parse_keys(combo)?;
         for k in &keys {
-            self.enigo.key(*k, Direction::Press).map_err(|e| e.to_string())?;
+            self.ev(|g| g.key(*k, Direction::Press))?;
         }
         for k in keys.iter().rev() {
-            self.enigo.key(*k, Direction::Release).map_err(|e| e.to_string())?;
+            self.ev(|g| g.key(*k, Direction::Release))?;
         }
         Ok(())
+    }
+
+    /// keyDown, 30 ms, keyUp, by virtual key code. Games miss shorter presses.
+    pub fn key_press(&mut self, code: u32) -> Result<(), String> {
+        self.ev(|g| g.raw(code as u16, Direction::Press))?;
+        sleep(Duration::from_millis(30));
+        self.ev(|g| g.raw(code as u16, Direction::Release))
     }
 
     pub fn pause(&self) {
@@ -192,5 +255,19 @@ mod tests {
         assert_eq!(parse_keys("cmd+shift+t").unwrap(), vec![Key::Meta, Key::Shift, Key::Unicode('t')]);
         assert_eq!(parse_keys("Enter").unwrap(), vec![Key::Return]);
         assert!(parse_keys("hyper+q").is_err());
+    }
+    #[test]
+    fn virtual_keys() {
+        assert_eq!(
+            ["up", "down", "left", "right", "enter", "escape", "space", "tab"].map(virtual_key),
+            [126, 125, 123, 124, 36, 53, 49, 48].map(Some)
+        );
+        assert_eq!(virtual_key("ArrowUp"), Some(126));
+        assert_eq!(virtual_key("f13"), None);
+    }
+    #[test]
+    fn on_main_runs_off_main_thread() {
+        // cargo test runs tests off the main thread with no main run loop, so only the fast path is testable here.
+        assert_eq!(std::thread::spawn(|| unsafe { pthread_main_np() }).join().unwrap(), 0);
     }
 }

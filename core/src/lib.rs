@@ -68,7 +68,10 @@ pub unsafe extern "C" fn glide_init(data_dir: *const c_char, event: EventFn, cap
 pub unsafe extern "C" fn glide_call(request: *const c_char) -> *mut c_char {
     let req = unsafe { CStr::from_ptr(request) }.to_string_lossy();
     let out = match (CORE.get(), serde_json::from_str::<Value>(&req)) {
-        (Some(core), Ok(v)) => dispatch(core, &v).unwrap_or_else(|e| json!({"error": e})),
+        // A panic must not unwind into Swift (that aborts the app): report it as an error instead.
+        (Some(core), Ok(v)) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dispatch(core, &v)))
+            .unwrap_or_else(|p| Err(format!("Internal error: {}", agent::panic_text(&p))))
+            .unwrap_or_else(|e| json!({"error": e})),
         (None, _) => json!({"error": "core not initialized"}),
         (_, Err(e)) => json!({"error": e.to_string()}),
     };
@@ -129,7 +132,7 @@ fn dispatch(core: &Core, v: &Value) -> Result<Value, String> {
             json!(core.store.memory())
         }
         "clear_session" => {
-            core.agent.shared.session.lock().unwrap().clear();
+            core.agent.shared.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
             json!(true)
         }
         "running" => json!(core.agent.shared.running.load(std::sync::atomic::Ordering::SeqCst)),

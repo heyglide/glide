@@ -19,7 +19,8 @@ final class Core {
             guard let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
             DispatchQueue.main.async { core.onEvent?(event) }
         }, { ctx in
-            let core = Unmanaged<Core>.fromOpaque(ctx!).takeUnretainedValue()
+            guard let ctx else { return nil } // the core reports a null capture as an error
+            let core = Unmanaged<Core>.fromOpaque(ctx).takeUnretainedValue()
             return strdup(core.captureJSON())
         }, ctx)
     }
@@ -63,12 +64,13 @@ final class Core {
         guard CGPreflightScreenCaptureAccess() else {
             return #"{"error":"Glide can’t see your screen. Allow Screen Recording in Settings → Permissions."}"#
         }
-        let mouse = NSEvent.mouseLocation
-        let id: CGDirectDisplayID = await MainActor.run {
-            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main!
+        let id: CGDirectDisplayID? = await MainActor.run {
+            let mouse = NSEvent.mouseLocation
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return nil }
             self.captureScreen = screen
-            return screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! CGDirectDisplayID
+            return screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         }
+        guard let id else { return Self.json(["error": "No display to capture."]) }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == id }) else { return #"{"error":"display not found"}"# }
@@ -87,10 +89,18 @@ final class Core {
                 "data": jpeg.base64EncodedString(), "w": image.width, "h": image.height,
                 "x": bounds.origin.x, "y": bounds.origin.y, "width": bounds.width, "height": bounds.height,
             ]
-            return String(data: try JSONSerialization.data(withJSONObject: out), encoding: .utf8)!
+            return Self.json(out)
         } catch {
-            return String(data: try! JSONSerialization.data(withJSONObject: ["error": "Screen capture failed: \(error.localizedDescription)"]), encoding: .utf8)!
+            return Self.json(["error": "Screen capture failed: \(error.localizedDescription)"])
         }
+    }
+
+    /// JSON text for the core, never crashing: falls back to a fixed error.
+    private static func json(_ object: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: object), let s = String(data: data, encoding: .utf8) else {
+            return #"{"error":"capture could not be encoded"}"#
+        }
+        return s
     }
 }
 
