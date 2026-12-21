@@ -5,9 +5,17 @@
 - macOS 26 or later
 - A Mac with Apple silicon
 
+## Homebrew
+
+```bash
+brew install --cask heyglide/tap/glide
+```
+
+The cask lives in [heyglide/homebrew-tap](https://github.com/heyglide/homebrew-tap). It installs the latest stable release, then removes the `com.apple.quarantine` flag from **Glide.app** so the ad hoc signed build opens without a Gatekeeper prompt. Upgrade with `brew upgrade --cask glide`. Remove the app with `brew uninstall --cask glide`, or remove the app and its data with `brew uninstall --zap --cask glide`.
+
 ## Stable releases
 
-1. Download `Glide-<version>-arm64.zip` from the [latest release](https://github.com/kebabmario/glide/releases/latest).
+1. Download `Glide-<version>-arm64.zip` from the [latest release](https://github.com/heyglide/glide/releases/latest).
 2. Optionally check the download against the published checksum:
    ```bash
    shasum -a 256 -c Glide-<version>-arm64.zip.sha256
@@ -29,7 +37,7 @@ xattr -dr com.apple.quarantine /Applications/Glide.app
 
 ## Nightly builds
 
-The [nightly prerelease](https://github.com/kebabmario/glide/releases/tag/nightly) is rebuilt every day from `main` whenever there are new commits. Nightlies are untested and may break. Do not use them for important work.
+The [nightly prerelease](https://github.com/heyglide/glide/releases/tag/nightly) is rebuilt every day from `main` whenever there are new commits. Nightlies are untested and may break. Do not use them for important work.
 
 ## Permissions
 

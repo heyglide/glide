@@ -77,4 +77,4 @@ Common scopes are `core`, `shell`, `agent`, `providers`, `voice`, `memory`, `ove
 
 ## Reporting bugs and requesting features
 
-Use the [issue templates](https://github.com/kebabmario/glide/issues/new/choose). For bugs, include your macOS version, your provider and model, and the relevant lines from `core.log`. Remove anything private from the log lines first.
+Use the [issue templates](https://github.com/heyglide/glide/issues/new/choose). For bugs, include your macOS version, your provider and model, and the relevant lines from `core.log`. Remove anything private from the log lines first.

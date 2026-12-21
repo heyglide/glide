@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -15,9 +15,13 @@ permissions:
 jobs:
   release:
     name: Build and publish
-    runs-on: macos-26
+    runs-on: macos-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+      prerelease: ${{ steps.package.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,8 +39,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
+      # Glide needs the macOS 26 SDK (Liquid Glass): pick the newest Xcode on the runner.
       - name: Select Xcode
-        run: sudo xcode-select -s "$(printf '%s\n' /Applications/Xcode_*.app | sort -V | tail -1)"
+        run: |
+          sudo xcode-select -s "$(printf '%s\n' /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          if [ "${sdk%%.*}" -lt 26 ]; then
+            echo "::error::macOS SDK $sdk is too old; Glide needs the macOS 26 SDK"
+            exit 1
+          fi
       - name: Check core
         run: |
           cd core
@@ -44,8 +56,20 @@ jobs:
           cargo test --locked
       - name: Build
         run: ./build.sh release
+      - name: Sign (ad hoc)
+        run: |
+          codesign --force --deep --sign - build/Glide.app
+          codesign --verify --deep --strict --verbose=2 build/Glide.app
       - name: Package
-        run: ./scripts/package.sh "Glide-${TAG#v}-arm64"
+        id: package
+        run: |
+          version=${TAG#v}
+          ./scripts/package.sh "Glide-$version-arm64"
+          {
+            echo "version=$version"
+            echo "sha256=$(cut -d' ' -f1 "dist/Glide-$version-arm64.zip.sha256")"
+            case "$TAG" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac
+          } >> "$GITHUB_OUTPUT"
       - name: Release notes
         run: ./scripts/release-notes.sh "${TAG#v}" > dist/NOTES.md
       - name: Publish
@@ -58,3 +82,51 @@ jobs:
             --title "Glide ${TAG#v}" \
             --notes-file dist/NOTES.md \
             --verify-tag "${flags[@]}"
+
+  homebrew:
+    name: Bump Homebrew cask
+    needs: release
+    if: needs.release.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      SHA256: ${{ needs.release.outputs.sha256 }}
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - name: Check token
+        id: token
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set; skipping the heyglide/homebrew-tap bump"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.token.outputs.present == 'true'
+        with:
+          repository: heyglide/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Update Casks/glide.rb
+        if: steps.token.outputs.present == 'true'
+        working-directory: tap
+        run: |
+          cask=Casks/glide.rb
+          test -f "$cask" || { echo "::error::$cask not found in heyglide/homebrew-tap"; exit 1; }
+          sed -i -E \
+            -e "s/^(  version )\"[^\"]*\"/\1\"$VERSION\"/" \
+            -e "s/^(  sha256 )\"[^\"]*\"/\1\"$SHA256\"/" \
+            "$cask"
+          if ! grep -q "version \"$VERSION\"" "$cask" || ! grep -q "sha256 \"$SHA256\"" "$cask"; then
+            echo "::error::Could not update version or sha256 in $cask"
+            exit 1
+          fi
+          if git diff --quiet; then
+            echo "Cask already at $VERSION"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "glide $VERSION"
+          git push
