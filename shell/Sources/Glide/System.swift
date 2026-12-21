@@ -93,9 +93,17 @@ final class Voice {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var silence: DispatchWorkItem?
+    private var grace: DispatchWorkItem?
     private var transcript = ""
     /// Push-to-talk: listen until the key is released, not until a pause.
     private var holding = false
+    /// Set while permissions are being checked, so a release during that wait still stops.
+    private var starting = false
+    private var stopRequested = false
+    /// Waiting for the recognizer's final result after the audio ended.
+    private var finalizing = false
+    /// Ignores callbacks from a recognition task that has already been delivered or cancelled.
+    private var generation = 0
 
     func toggle() {
         if AppModel.shared.listening { finish(send: true) } else { Task { await start() } }
@@ -103,51 +111,88 @@ final class Voice {
 
     func start(holding: Bool = false) async {
         let model = AppModel.shared
-        guard !model.listening else { return }
+        guard !model.listening, !starting, !finalizing else { return }
+        starting = true; stopRequested = false
+        defer { starting = false }
         self.holding = holding
         Speaker.shared.stop()
-        guard await Permissions.requestMicrophone(), await Permissions.requestSpeech() else {
-            model.feed.append(FeedItem(from: "error", text: "Glide needs Microphone and Speech Recognition access. Turn them on in Settings → Permissions."))
-            return
+
+        guard await Permissions.requestMicrophone() else {
+            return fail("Glide can’t use the microphone. Turn on Glide in System Settings → Privacy & Security → Microphone.")
         }
+        guard await Permissions.requestSpeech() else {
+            return fail("Glide can’t use speech recognition. Turn on Glide in System Settings → Privacy & Security → Speech Recognition.")
+        }
+        if stopRequested { return } // key released while we waited for permission
+
         let locale = model.settings.voiceLocale.isEmpty ? Locale.current : Locale(identifier: model.settings.voiceLocale)
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
-            model.feed.append(FeedItem(from: "error", text: "Speech recognition isn’t available for \(locale.identifier)."))
-            return
+        guard let recognizer = SFSpeechRecognizer(locale: locale) else {
+            return fail("Speech recognition doesn’t support \(locale.identifier). Pick another language in Settings → General → Voice.")
         }
+        guard recognizer.isAvailable else {
+            return fail("Speech recognition isn’t available right now. Check that Dictation is on in System Settings → Keyboard, and that you’re online if this language has no on-device model.")
+        }
+
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            return fail("No microphone found. Check the input device in System Settings → Sound.")
+        }
+
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+        // On device when the model is installed; otherwise Apple's server, instead of failing silently.
+        req.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
         request = req
         transcript = ""
-        let input = engine.inputNode
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buf, _ in
-            req.append(buf)
-            guard let ch = buf.floatChannelData?[0] else { return }
-            var sum: Float = 0
-            for i in 0..<Int(buf.frameLength) { sum += ch[i] * ch[i] }
-            let rms = sqrt(sum / Float(max(1, buf.frameLength)))
-            DispatchQueue.main.async { AppModel.shared.voiceLevel = rms }
-        }
+        model.draft = ""
+
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.meter(req))
         engine.prepare()
-        do { try engine.start() } catch { model.feed.append(FeedItem(from: "error", text: "Microphone unavailable: \(error.localizedDescription)")); return }
+        do { try engine.start() } catch {
+            input.removeTap(onBus: 0)
+            return fail("Microphone unavailable: \(error.localizedDescription)")
+        }
         model.listening = true
+        generation += 1
+        let gen = generation
+
         task = recognizer.recognitionTask(with: req) { result, error in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    guard gen == self.generation, AppModel.shared.listening || self.finalizing else { return }
                     if let result {
                         self.transcript = result.bestTranscription.formattedString
                         AppModel.shared.draft = self.transcript
-                        self.armSilence()
-                        if result.isFinal && !self.holding { self.finish(send: true) }
-                    } else if error != nil, AppModel.shared.listening { self.finish(send: !self.transcript.isEmpty) }
+                        if result.isFinal { self.deliver() } else { self.armSilence() }
+                    } else if let error {
+                        // "No speech detected" ends a silent clip: not worth an error.
+                        let quiet = (error as NSError).code == 1110
+                        if self.transcript.isEmpty && !quiet { self.report("Speech recognition failed: \(error.localizedDescription)") }
+                        self.deliver()
+                    }
                 }
             }
         }
         armSilence(seconds: 6) // nothing said at all
+        if stopRequested { finish(send: true) }
     }
 
-    /// Stop listening after a pause in speech.
+    /// Feeds the recognizer and the HUD waveform (RMS level). Runs on the audio thread, so it must
+    /// not be MainActor-isolated: an isolated tap block traps there.
+    nonisolated private static func meter(_ req: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
+        { buf, _ in
+            req.append(buf)
+            guard let ch = buf.floatChannelData?[0], buf.frameLength > 0 else { return }
+            var sum: Float = 0
+            for i in 0..<Int(buf.frameLength) { sum += ch[i] * ch[i] }
+            let rms = sqrt(sum / Float(buf.frameLength))
+            DispatchQueue.main.async { AppModel.shared.voiceLevel = rms }
+        }
+    }
+
+    /// Stop listening after a pause in speech (tap mode only).
     private func armSilence(seconds: Double = 1.3) {
         silence?.cancel()
         if holding { return }
@@ -156,19 +201,56 @@ final class Voice {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
     }
 
+    /// End the audio and let the recognizer finalize. The transcript is sent when the final
+    /// result arrives, or after 300 ms with the latest partial result.
     func finish(send: Bool) {
+        if starting { stopRequested = true; return }
         guard AppModel.shared.listening else { return }
         holding = false
         silence?.cancel()
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
-        task?.cancel()
-        request = nil; task = nil
+        request?.endAudio() // no cancel(): that would throw away the final result
         AppModel.shared.listening = false
         AppModel.shared.voiceLevel = 0
-        let text = transcript.trimmingCharacters(in: .whitespaces)
-        if send && !text.isEmpty { AppModel.shared.submit(text) }
+        guard send else { return reset() }
+        finalizing = true
+        let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.deliver() } }
+        grace = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+    }
+
+    /// Send the transcript once, then release the recognizer.
+    private func deliver() {
+        if AppModel.shared.listening && !finalizing {
+            // Final result or error while still recording (tap mode): stop first.
+            finish(send: true)
+            return
+        }
+        guard finalizing else { return }
+        let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        reset()
+        if text.isEmpty { report("Didn’t catch that. Hold ⌃Space while you speak, then release.") }
+        else { AppModel.shared.submit(text) }
+    }
+
+    private func reset() {
+        generation += 1
+        grace?.cancel(); grace = nil
+        finalizing = false
+        task?.cancel() // the result is already taken
+        request = nil; task = nil
+    }
+
+    private func fail(_ message: String) {
+        stopRequested = false
+        report(message)
+    }
+
+    private func report(_ message: String) {
+        let model = AppModel.shared
+        if !PanelController.shared.isShown { PanelController.shared.show() }
+        withAnimation(.smooth) { model.feed.append(FeedItem(from: "error", text: message)) }
     }
 }
 
@@ -206,8 +288,7 @@ final class PushToTalk {
         }
         guard talking else { return }
         talking = false
-        // Give the recognizer a moment to finalize the last word.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { MainActor.assumeIsolated { Voice.shared.finish(send: true) } }
+        Voice.shared.finish(send: true) // the recognizer gets up to 300 ms to finalize
     }
 }
 
