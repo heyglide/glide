@@ -2,6 +2,31 @@
 const root = document.documentElement;
 const menuBtn = document.getElementById('menuBtn');
 
+const downloadLinks = [...document.querySelectorAll(
+  '.btn-mac, .foot-btn, .gnav-icons a[aria-label="Download Glide"], .gnav-list a'
+)].filter(link =>
+  link.matches('.btn-mac, .foot-btn, .gnav-icons a[aria-label="Download Glide"]') ||
+  link.textContent.trim() === 'Download for Mac'
+);
+if (downloadLinks.length) {
+  fetch('https://api.github.com/repos/heyglide/glide/releases/latest', {
+    headers: { Accept: 'application/vnd.github+json' }
+  })
+    .then(response => {
+      if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+      return response.json();
+    })
+    .then(release => {
+      const dmg = release.assets.find(asset => asset.name.endsWith('.dmg'));
+      if (!dmg) throw new Error('The latest release has no DMG asset');
+      downloadLinks.forEach(link => { link.href = dmg.browser_download_url; });
+    })
+    .catch(error => {
+      console.error('Could not resolve the latest Glide DMG', error);
+      downloadLinks.forEach(link => { link.href = 'https://github.com/heyglide/glide/releases/latest'; });
+    });
+}
+
 function setMenu(open) {
   root.classList.toggle('menu-open', open);
   menuBtn.setAttribute('aria-expanded', open);
