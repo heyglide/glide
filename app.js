@@ -65,6 +65,15 @@ function navTone() {
 addEventListener('scroll', () => { if (!darkTick) { darkTick = true; requestAnimationFrame(navTone); } }, { passive: true });
 navTone();
 
+// Copy the Homebrew command; a small "Copied" tag confirms it, and screen readers hear it.
+document.querySelectorAll('.brew-copy').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.dataset.copy); }
+  catch { getSelection().selectAllChildren(b.previousElementSibling); return; } // no clipboard access: select it for ⌘C
+  b.classList.add('copied');
+  b.closest('.brew').querySelector('[role=status]').textContent = 'Copied';
+  clearTimeout(b.t); b.t = setTimeout(() => b.classList.remove('copied'), 1600);
+}));
+
 document.querySelectorAll('.q').forEach(q => q.addEventListener('click', () => {
   const open = q.getAttribute('aria-expanded') !== 'true';
   q.setAttribute('aria-expanded', open);

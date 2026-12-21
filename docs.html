@@ -88,7 +88,11 @@
 <header class="dc-hero"><div class="dc-col"><p class="dc-eyebrow">Article</p><h1>Installing Glide</h1><p class="dc-abstract">Download a release, get past Gatekeeper on first launch, or try a nightly build.</p></div></header>
 <div class="dc-col dc-body"><h2>Requirements</h2>
 <ul><li>macOS 26 or later</li><li>A Mac with Apple silicon</li><li>An API key for a supported provider, or a local OpenAI-compatible server</li></ul>
-<h2>Install a release</h2>
+<h2>Install with Homebrew</h2>
+<p>If you use <a href="https://brew.sh">Homebrew</a>, one command installs Glide and lets it open on first launch:</p>
+<pre class="dc-code" data-lang="shell"><code>brew install --cask --no-quarantine heyglide/tap/glide</code></pre>
+<p>To update later, run <code>brew upgrade --cask glide</code>.</p>
+<h2>Or install a release by hand</h2>
 <ol><li>Download <code>Glide-&lt;version&gt;-arm64.zip</code> from the <a href="https://github.com/heyglide/glide/releases/latest">latest release</a>.</li>
 <li>Optionally check it against the published checksum.</li></ol>
 <pre class="dc-code" data-lang="shell"><code>shasum -a 256 -c Glide-&lt;version&gt;-arm64.zip.sha256</code></pre>
