@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 @MainActor
@@ -24,6 +23,9 @@ final class SettingsController {
             w.center()
             window = w
         }
+        window?.title = AppModel.shared.settings.onboarded ? AppModel.shared.settingsPane.title : "Set Up Glide"
+        // The bar floats above every window and would cover this one.
+        if !AppModel.shared.isRunning { PanelController.shared.hide() }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -32,19 +34,13 @@ final class SettingsController {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, providers, instructions, memory, permissions, usage, about
+    case general, ai, personal, permissions, about
     var id: String { rawValue }
     var title: String {
-        switch self {
-        case .general: "General"; case .providers: "AI Providers"; case .instructions: "Custom Instructions"; case .memory: "Memory"
-        case .permissions: "Permissions"; case .usage: "Usage"; case .about: "About"
-        }
+        switch self { case .general: "General"; case .ai: "AI"; case .personal: "Personalize"; case .permissions: "Permissions"; case .about: "About" }
     }
     var symbol: String {
-        switch self {
-        case .general: "gearshape"; case .providers: "sparkles"; case .instructions: "text.alignleft"; case .memory: "brain"
-        case .permissions: "lock.shield"; case .usage: "chart.bar"; case .about: "info.circle"
-        }
+        switch self { case .general: "gearshape"; case .ai: "sparkles"; case .personal: "person"; case .permissions: "lock.shield"; case .about: "info.circle" }
     }
 }
 
@@ -64,11 +60,9 @@ struct SettingsRoot: View {
                 Group {
                     switch model.settingsPane {
                     case .general: GeneralPane()
-                    case .providers: ProvidersPane()
-                    case .instructions: InstructionsPane()
-                    case .memory: MemoryPane()
+                    case .ai: ProvidersPane()
+                    case .personal: PersonalPane()
                     case .permissions: PermissionsPane()
-                    case .usage: UsagePane()
                     case .about: AboutPane()
                     }
                 }
@@ -82,69 +76,70 @@ struct SettingsRoot: View {
 
 struct GeneralPane: View {
     @Environment(AppModel.self) private var model
+    @State private var advanced = false
     var body: some View {
         Form {
             Section {
                 LabeledContent("Open Glide") { ShortcutRecorder() }
-                Picker("Action speed", selection: Binding(get: { model.settings.actionSpeed }, set: { model.set(["action_speed": $0]) })) {
-                    Text("Deliberate").tag("deliberate"); Text("Balanced").tag("balanced"); Text("Fast").tag("fast")
-                }
-                .pickerStyle(.segmented)
-                LabeledContent("Mouse speed") {
-                    HStack {
-                        Slider(value: Binding(get: { model.settings.mouseSpeed }, set: { model.set(["mouse_speed": $0]) }), in: 0.25...3, step: 0.25).frame(width: 180)
-                        Text(String(format: "%.2g×", model.settings.mouseSpeed)).monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
-                    }
-                }
-            } footer: { Text("Action speed is how quickly Glide clicks and types. It doesn’t change the AI model’s speed.") }
+                LabeledContent("Talk to Glide") { Text("Hold \(model.settings.shortcut.display)").foregroundStyle(.secondary) }
+                LabeledContent("Stop a task") { KeyCaps(["esc", "esc"]) }
+            } footer: { Text("Move the mouse or type at any time to take over.") }
 
-            Section("Safety") {
-                Toggle("Review before sending, posting, buying or deleting", isOn: Binding(get: { model.settings.confirmSensitive }, set: { model.set(["confirm_sensitive": $0]) }))
-                LabeledContent("Token limit per task") {
-                    TextField("", value: Binding(get: { model.settings.sessionTokenLimit }, set: { model.set(["session_token_limit": max(0, $0)]) }), format: .number)
-                        .multilineTextAlignment(.trailing).frame(width: 110)
-                }
-                LabeledContent("Max steps per task") {
-                    TextField("", value: Binding(get: { model.settings.maxSteps }, set: { model.set(["max_steps": min(300, max(5, $0))]) }), format: .number)
-                        .multilineTextAlignment(.trailing).frame(width: 70)
-                }
+            Section {
+                Toggle("Ask before sending, posting, buying or deleting", isOn: Binding(get: { model.settings.confirmSensitive }, set: { model.set(["confirm_sensitive": $0]) }))
+                Toggle("Speak replies", isOn: Binding(get: { model.settings.speak }, set: { model.set(["speak": $0]) }))
+                if model.settings.speak { voice }
             }
 
-            Section("Voice") {
-                LabeledContent("Speech recognition", value: "On this Mac")
-                Toggle("Speak replies", isOn: Binding(get: { model.settings.speak }, set: { model.set(["speak": $0]) }))
-                HStack {
-                    Picker("Voice", selection: Binding(get: { model.settings.voice }, set: { model.set(["voice": $0]); Speaker.shared.preview() })) {
-                        Text("Automatic (best installed)").tag("")
-                        Divider()
-                        ForEach(Speaker.voices(), id: \.identifier) { v in
-                            let q = v.quality == .premium ? " · Premium" : v.quality == .enhanced ? " · Enhanced" : ""
-                            let region = Locale.current.localizedString(forRegionCode: String(v.language.suffix(2))) ?? v.language
-                            Text("\(v.name) (\(region))\(q)").tag(v.identifier)
+            Section {
+                DisclosureGroup("Advanced", isExpanded: $advanced) {
+                    Picker("Action speed", selection: Binding(get: { model.settings.actionSpeed }, set: { model.set(["action_speed": $0]) })) {
+                        Text("Deliberate").tag("deliberate"); Text("Balanced").tag("balanced"); Text("Fast").tag("fast")
+                    }
+                    .pickerStyle(.segmented)
+                    LabeledContent("Mouse speed") {
+                        HStack {
+                            Slider(value: Binding(get: { model.settings.mouseSpeed }, set: { model.set(["mouse_speed": $0]) }), in: 0.25...3, step: 0.25).frame(width: 180)
+                            Text(String(format: "%.2g×", model.settings.mouseSpeed)).monospacedDigit().foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
                         }
                     }
-                    Button { Speaker.shared.preview() } label: { Image(systemName: "play.circle") }
-                        .buttonStyle(.borderless).help("Play a sample")
-                }
-                Button("Get More Voices…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }
-                    .buttonStyle(.link)
-                LabeledContent("Push to talk") { Text("Hold \(model.settings.shortcut.display)").foregroundStyle(.secondary) }
-                Picker("Language", selection: Binding(get: { model.settings.voiceLocale }, set: { model.set(["voice_locale": $0]) })) {
-                    Text("System language").tag("")
-                    Divider()
-                    ForEach(["en-US", "en-GB", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-BR", "ja-JP", "zh-CN", "ko-KR"], id: \.self) { id in
-                        Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
+                    LabeledContent("Max steps per task") {
+                        TextField("", value: Binding(get: { model.settings.maxSteps }, set: { model.set(["max_steps": min(300, max(5, $0))]) }), format: .number)
+                            .multilineTextAlignment(.trailing).frame(width: 70)
+                    }
+                    LabeledContent {
+                        TextField("", value: Binding(get: { model.settings.sessionTokenLimit }, set: { model.set(["session_token_limit": max(0, $0)]) }), format: .number)
+                            .multilineTextAlignment(.trailing).frame(width: 110)
+                    } label: { Text("Token limit per task"); Text("0 means no limit") }
+                    Picker("Speech language", selection: Binding(get: { model.settings.voiceLocale }, set: { model.set(["voice_locale": $0]) })) {
+                        Text("System language").tag("")
+                        Divider()
+                        ForEach(["en-US", "en-GB", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-BR", "ja-JP", "zh-CN", "ko-KR"], id: \.self) { id in
+                            Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
+                        }
                     }
                 }
-            }
-
-            Section("Controls") {
-                LabeledContent("Stop a task") { KeyCaps(["esc", "esc"]) }
-                LabeledContent("Switch voice and typing") { KeyCaps(["⌘", "D"]) }
-                LabeledContent("Take over") { Text("Move the mouse or type").foregroundStyle(.secondary) }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var voice: some View {
+        HStack {
+            Picker("Voice", selection: Binding(get: { model.settings.voice }, set: { model.set(["voice": $0]); Speaker.shared.preview() })) {
+                Text("Automatic (best installed)").tag("")
+                Divider()
+                ForEach(Speaker.voices(), id: \.identifier) { v in
+                    let q = v.quality == .premium ? " · Premium" : v.quality == .enhanced ? " · Enhanced" : ""
+                    let region = Locale.current.localizedString(forRegionCode: String(v.language.suffix(2))) ?? v.language
+                    Text("\(v.name) (\(region))\(q)").tag(v.identifier)
+                }
+            }
+            Button { Speaker.shared.preview() } label: { Image(systemName: "play.circle") }
+                .buttonStyle(.borderless).help("Play a sample").accessibilityLabel("Play a sample")
+            Button("Get More…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }
+                .buttonStyle(.link)
+        }
     }
 }
 
@@ -216,35 +211,52 @@ struct ProviderLogo: View {
     }
 }
 
+/// The accounts you've connected, with one in use. Everything else is behind "Add an AI".
 struct ProvidersPane: View {
     @Environment(AppModel.self) private var model
-    @State private var selected: String?
+    @State private var adding = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(model.catalog, selection: $selected) { p in
-                HStack(spacing: 10) {
-                    ProviderLogo(id: p.id, size: 18).frame(width: 28, height: 28).background(.background.secondary, in: .rect(cornerRadius: 7))
-                    Text(p.name)
-                    Spacer()
-                    if model.settings.provider == p.id {
-                        Text("In use").font(.caption.weight(.semibold)).foregroundStyle(.tint)
-                    } else if model.keys[p.id] != nil || !p.needsKey {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Key saved")
+        let connected = model.catalog.filter { model.isConnected($0.id) }
+        NavigationStack {
+            Form {
+                if connected.isEmpty {
+                    Section { ConnectView {}.padding(.vertical, 8) } header: { Text("Choose the AI Glide uses") }
+                } else {
+                    Section {
+                        ForEach(connected) { p in
+                            NavigationLink(value: p.id) {
+                                HStack(spacing: 12) {
+                                    ProviderLogo(id: p.id, size: 20).frame(width: 28)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(p.name)
+                                        Text(model.settings.providers[p.id]?.model.flatMap { $0.isEmpty ? nil : $0 } ?? p.model).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if model.settings.provider == p.id { Text("In use").foregroundStyle(.tint).font(.callout.weight(.medium)) }
+                                    else { Button("Use") { model.set(["provider": p.id]) }.buttonStyle(.glass).accessibilityLabel("Use \(p.name)") }
+                                }
+                            }
+                        }
+                    }
+                    Section {
+                        Button { adding = true } label: { Label("Add an AI", systemImage: "plus") }
+                        if !model.isConnected("custom") { NavigationLink("Use your own server", value: "custom") }
                     }
                 }
-                .padding(.vertical, 2)
-                .tag(p.id)
+                UsageSection()
             }
-            .frame(width: 230)
-            Divider()
-            if let id = selected, let p = model.info(id) {
-                ProviderDetail(p: p).id(id)
-            } else {
-                ContentUnavailableView("Choose a provider", systemImage: "sparkles")
+            .formStyle(.grouped)
+            .navigationDestination(for: String.self) { id in if let p = model.info(id) { ProviderDetail(p: p).navigationTitle(p.name) } }
+            .sheet(isPresented: $adding) {
+                VStack(spacing: 16) {
+                    Text("Add an AI").font(.title2.weight(.semibold))
+                    ConnectView { adding = false }
+                    Button("Cancel") { adding = false }.keyboardShortcut(.cancelAction)
+                }
+                .padding(24).frame(width: 460)
             }
         }
-        .onAppear { selected = selected ?? model.settings.provider }
     }
 }
 
@@ -257,44 +269,29 @@ struct ProviderDetail: View {
     @State private var models: [String] = []
     @State private var result: (ok: Bool, text: String)?
     @State private var busy = false
+    @State private var advanced = false
+    @State private var notRevoked = false
+    @Environment(\.dismiss) private var dismiss
 
     private var override: Override? { model.settings.providers[p.id] }
 
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    ProviderLogo(id: p.id, size: 30).frame(width: 48, height: 48).background(.background.secondary, in: .rect(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name).font(.title3.weight(.semibold))
-                        Text(p.hint).font(.callout).foregroundStyle(.secondary)
+                if p.id == "chatgpt" {
+                    LabeledContent("Account", value: model.keys[p.id] ?? "Not signed in")
+                    HStack {
+                        Link("Manage usage", destination: chatGPTUsage)
+                        Spacer()
+                        if model.keys[p.id] != nil { Button("Sign Out") { Task { await signOut() } }.disabled(busy) }
                     }
-                    Spacer()
-                    if model.settings.provider == p.id {
-                        Label("In use", systemImage: "checkmark").foregroundStyle(.tint)
-                    } else {
-                        Button("Use for Glide") { model.set(["provider": p.id]) }.buttonStyle(.glassProminent)
+                } else {
+                    HStack {
+                        SecureField("API key", text: $key, prompt: Text(model.keys[p.id].map { "Saved \($0)" } ?? (p.needsKey ? "Paste your key" : "Optional for local models")))
+                            .onSubmit(saveKey)
+                        if !key.isEmpty { Button("Save", action: saveKey) }
+                        else if model.keys[p.id] != nil { Button("Remove", role: .destructive) { model.setKey(p.id, "") } }
                     }
-                }
-            }
-            Section {
-                HStack {
-                    SecureField("API key", text: $key, prompt: Text(model.keys[p.id].map { "Saved \($0)" } ?? (p.needsKey ? "Paste your key" : "Optional for local models")))
-                        .onSubmit(saveKey)
-                    Button("Save", action: saveKey).disabled(key.isEmpty)
-                    if model.keys[p.id] != nil { Button("Remove", role: .destructive) { model.setKey(p.id, "") } }
-                }
-                Link(!p.needsKey ? "Get Ollama" : "Get a \(p.name) key", destination: URL(string: p.keyUrl)!).font(.callout)
-            } header: { Text("API Key") } footer: { Text("Stored in your Mac’s Keychain. Glide never shows it again.") }
-
-            Section {
-                HStack {
-                    TextField("Model", text: $modelName, prompt: Text(p.model)).onSubmit { model.setOverride(p.id, ["model": modelName]) }
-                    if !models.isEmpty {
-                        Menu("Choose") { ForEach(models, id: \.self) { m in Button(m) { modelName = m; model.setOverride(p.id, ["model": m]) } } }
-                            .fixedSize()
-                    }
-                    Button("Fetch Models") { Task { await fetch() } }.disabled(busy)
                 }
                 if p.id == "custom" {
                     TextField("Server URL", text: $baseUrl, prompt: Text(p.baseUrl)).onSubmit { model.setOverride(p.id, ["base_url": baseUrl]) }
@@ -303,57 +300,77 @@ struct ProviderDetail: View {
                             Button(name) { baseUrl = url; model.setOverride(p.id, ["base_url": url, "format": "openai"]) }.buttonStyle(.glass).controlSize(.small)
                         }
                     }
-                    Picker("API format", selection: Binding(get: { override?.format ?? "openai" }, set: { model.setOverride(p.id, ["format": $0]) })) {
-                        Text("OpenAI-compatible").tag("openai"); Text("Anthropic").tag("anthropic")
-                    }
-                } else {
-                    DisclosureGroup("Advanced") {
-                        TextField("Base URL", text: $baseUrl, prompt: Text(p.baseUrl)).onSubmit { model.setOverride(p.id, ["base_url": baseUrl]) }
+                }
+                HStack {
+                    TextField("Model", text: $modelName, prompt: Text(p.model)).onSubmit { model.setOverride(p.id, ["model": modelName]) }
+                    if !models.isEmpty {
+                        Menu("Choose") { ForEach(models, id: \.self) { m in Button(m) { modelName = m; model.setOverride(p.id, ["model": m]) } } }.fixedSize()
                     }
                 }
-            } header: { Text("Model") } footer: { Text("Pick a model that can see images.") }
-
-            Section {
-                Picker("Thinking", selection: Binding(get: { override?.thinking ?? "auto" }, set: { model.setOverride(p.id, ["thinking": $0]) })) {
-                    Text("Auto").tag("auto")
-                    Divider()
-                    Text("Off").tag("off"); Text("Low").tag("low"); Text("Medium").tag("medium"); Text("High").tag("high"); Text("Max").tag("max")
-                }
-            } header: { Text("Reasoning") } footer: {
-                Text("How long the model thinks before each step. More thinking handles harder tasks but is slower and uses more tokens. Auto keeps the model’s default. Some models can’t turn thinking fully off, so Off uses the lowest setting there.")
-            }
+            } footer: { Text("Pick a model that can see images.") }
 
             Section {
                 HStack {
-                    Button { Task { await test() } } label: { Text("Test Connection") }.disabled(busy)
+                    if model.settings.provider == p.id { Label("Glide is using this", systemImage: "checkmark").foregroundStyle(.tint) }
+                    else { Button("Use for Glide") { save(); model.set(["provider": p.id]) }.buttonStyle(.glassProminent).disabled(p.needsKey && model.keys[p.id] == nil) }
+                    Spacer()
                     if busy { ProgressView().controlSize(.small) }
-                    if let r = result {
-                        Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                            .foregroundStyle(r.ok ? .green : .red).lineLimit(2)
+                    Button("Test") { Task { await test() } }.disabled(busy)
+                }
+                if let r = result {
+                    Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(r.ok ? .green : .red).lineLimit(4)
+                }
+            }
+
+            Section {
+                DisclosureGroup("Advanced", isExpanded: $advanced) {
+                    Picker(selection: Binding(get: { override?.thinking ?? "auto" }, set: { model.setOverride(p.id, ["thinking": $0]) })) {
+                        Text("Auto").tag("auto")
+                        Divider()
+                        Text("Off").tag("off"); Text("Low").tag("low"); Text("Medium").tag("medium"); Text("High").tag("high"); Text("Max").tag("max")
+                    } label: { Text("Thinking"); Text("More is better at hard tasks, but slower. Auto is tuned for speed.") }
+                    if p.id == "custom" {
+                        Picker("API format", selection: Binding(get: { override?.format ?? "openai" }, set: { model.setOverride(p.id, ["format": $0]) })) {
+                            Text("OpenAI-compatible").tag("openai"); Text("Anthropic").tag("anthropic")
+                        }
+                    } else if p.id != "chatgpt" { // a ChatGPT sign-in may only go to OpenAI
+                        TextField("Base URL", text: $baseUrl, prompt: Text(p.baseUrl)).onSubmit { model.setOverride(p.id, ["base_url": baseUrl]) }
                     }
                 }
             }
         }
         .formStyle(.grouped)
-        .onAppear { modelName = override?.model ?? ""; baseUrl = override?.baseUrl ?? "" }
+        .task {
+            modelName = override?.model ?? ""; baseUrl = override?.baseUrl ?? ""
+            if model.isConnected(p.id) { models = (try? await Core.shared.callAsync("models", ["provider": p.id]).get()) as? [String] ?? [] }
+        }
+        .alert("Signed out on this Mac", isPresented: $notRevoked) { Button("OK") { dismiss() } } message: {
+            Text("Glide couldn’t confirm the sign-out with OpenAI. To be sure, disconnect Glide in ChatGPT settings.")
+        }
     }
 
     private func saveKey() { guard !key.isEmpty else { return }; model.setKey(p.id, key); key = "" }
 
-    private func test() async {
-        busy = true; result = nil
+    /// Fields save on Return; this catches text typed and left there.
+    private func save() {
+        saveKey()
         if !modelName.isEmpty { model.setOverride(p.id, ["model": modelName]) }
-        switch await Core.shared.callAsync("test", ["provider": p.id]) {
-        case .success(let r): result = (true, "Connected. Reply: “\(String(describing: r).prefix(40))”")
-        case .failure(let e): result = (false, e.message)
-        }
-        busy = false
+        if !baseUrl.isEmpty { model.setOverride(p.id, ["base_url": baseUrl]) }
     }
 
-    private func fetch() async {
+    private func signOut() async {
         busy = true
-        switch await Core.shared.callAsync("models", ["provider": p.id]) {
-        case .success(let r): models = r as? [String] ?? []; result = (true, "\(models.count) models available")
+        let r = (try? await Core.shared.callAsync("chatgpt_sign_out").get()) as? [String: Any]
+        model.load()
+        busy = false
+        if r?["revoked"] as? Bool == true { dismiss() } else { notRevoked = true }
+    }
+
+    private func test() async {
+        busy = true; result = nil
+        save()
+        switch await Core.shared.callAsync("test", ["provider": p.id]) {
+        case .success: result = (true, "Connected")
         case .failure(let e): result = (false, e.message)
         }
         busy = false
@@ -362,15 +379,17 @@ struct ProviderDetail: View {
 
 // MARK: - Instructions, permissions, usage, about
 
-struct InstructionsPane: View {
+struct PersonalPane: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
     var body: some View {
         Form {
             Section {
-                TextEditor(text: $text).font(.body).frame(minHeight: 220).scrollContentBackground(.hidden)
+                TextEditor(text: $text).font(.body).frame(minHeight: 90).scrollContentBackground(.hidden)
                     .onChange(of: text) { model.set(["custom_instructions": text]) }
-            } footer: { Text("Preferences Glide follows on every task. For example: “Use Apple Mail for email.”") }
+                    .accessibilityLabel("Instructions")
+            } header: { Text("Instructions") } footer: { Text("Glide follows these on every task. For example: “Use Apple Mail for email.”") }
+            MemorySections()
         }
         .formStyle(.grouped)
         .onAppear { text = model.settings.customInstructions }
@@ -394,17 +413,15 @@ struct PermissionRow: View {
 }
 
 struct PermissionList: View {
-    @State private var tick = 0
-    let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    private let status = PermissionStatus.shared
     var body: some View {
-        let _ = tick
         Group {
-            PermissionRow(title: "Screen Recording", detail: "See the screen and find controls.", state: Permissions.screen, request: Permissions.requestScreen, pane: "Privacy_ScreenCapture")
-            PermissionRow(title: "Accessibility", detail: "Click, type, and notice when you take over.", state: Permissions.accessibility, request: { Permissions.requestAccessibility(); InputWatch.shared.start() }, pane: "Privacy_Accessibility")
-            PermissionRow(title: "Microphone", detail: "Optional. Only to speak to Glide.", state: Permissions.microphone, request: { Task { _ = await Permissions.requestMicrophone(); tick += 1 } }, pane: "Privacy_Microphone")
-            PermissionRow(title: "Speech Recognition", detail: "Optional. Turns your voice into text on this Mac.", state: Permissions.speech, request: { Task { _ = await Permissions.requestSpeech(); tick += 1 } }, pane: "Privacy_SpeechRecognition")
+            PermissionRow(title: "Screen Recording", detail: "See the screen and find controls.", state: status.screen, request: Permissions.requestScreen, pane: "Privacy_ScreenCapture")
+            PermissionRow(title: "Accessibility", detail: "Click, type, and notice when you take over.", state: status.accessibility, request: Permissions.requestAccessibility, pane: "Privacy_Accessibility")
+            PermissionRow(title: "Microphone", detail: "Optional. Only to speak to Glide.", state: status.microphone, request: { Task { _ = await Permissions.requestMicrophone(); status.refresh() } }, pane: "Privacy_Microphone")
+            PermissionRow(title: "Speech Recognition", detail: "Optional. Turns your voice into text on this Mac.", state: status.speech, request: { Task { _ = await Permissions.requestSpeech(); status.refresh() } }, pane: "Privacy_SpeechRecognition")
         }
-        .onReceive(timer) { _ in tick += 1; InputWatch.shared.start() }
+        .task { await status.watch() }
     }
 }
 
@@ -419,31 +436,21 @@ struct PermissionsPane: View {
     }
 }
 
-struct UsagePane: View {
+struct UsageSection: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         let u = model.settings.usage
-        let tasks = u.values.reduce(0) { $0 + $1.sessions }, secs = u.values.reduce(0) { $0 + $1.seconds }
-        let tokens = u.values.reduce(0) { $0 + $1.input + $1.output }
-        Form {
+        if !u.isEmpty {
             Section {
-                LabeledContent("Tasks", value: tasks, format: .number)
-                LabeledContent("Time", value: Duration.seconds(secs), format: .units(allowed: [.hours, .minutes], width: .abbreviated))
-                LabeledContent("Tokens", value: tokens, format: .number)
-            } footer: { Text("Counted on this Mac. Your provider bills you directly.") }
-            if !u.isEmpty {
-                Section("By provider") {
-                    ForEach(u.keys.sorted(), id: \.self) { id in
-                        LabeledContent {
-                            Text("\(u[id]!.sessions) tasks · \((u[id]!.input + u[id]!.output).formatted()) tokens").foregroundStyle(.secondary)
-                        } label: {
-                            Label { Text(model.info(id)?.name ?? id) } icon: { ProviderLogo(id: id, size: 16) }
-                        }
+                ForEach(u.keys.sorted(), id: \.self) { id in
+                    LabeledContent {
+                        Text("\(u[id]!.sessions) tasks · \((u[id]!.input + u[id]!.output).formatted()) tokens").foregroundStyle(.secondary)
+                    } label: {
+                        Label { Text(model.info(id)?.name ?? id) } icon: { ProviderLogo(id: id, size: 16) }
                     }
                 }
-            }
+            } header: { Text("Usage on this Mac") }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -460,7 +467,7 @@ struct AboutPane: View {
             }
             Section("Privacy") {
                 LabeledContent("Screenshots") { Text("Sent only to the provider you choose, never saved").foregroundStyle(.secondary) }
-                LabeledContent("API keys") { Text("In your Keychain").foregroundStyle(.secondary) }
+                LabeledContent("Keys and sign-ins") { Text("In your Keychain").foregroundStyle(.secondary) }
                 LabeledContent("Voice") { Text("Recognized on this Mac when supported").foregroundStyle(.secondary) }
                 LabeledContent("Glide’s windows") { Text("Hidden from its own screenshots").foregroundStyle(.secondary) }
             }
@@ -471,13 +478,13 @@ struct AboutPane: View {
 
 // MARK: - Memory
 
-struct MemoryPane: View {
+struct MemorySections: View {
     @Environment(AppModel.self) private var model
     @State private var facts: [String] = []
     @State private var draft = ""
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 if facts.isEmpty {
                     Text("Nothing saved yet. Say “remember that I prefer Brave” and Glide keeps it here.").foregroundStyle(.secondary)
@@ -495,14 +502,13 @@ struct MemoryPane: View {
                     Button("Add", action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } header: { Text("What Glide remembers") } footer: {
-                Text("Stored on this Mac in memory.json and added to every request (about 300 tokens at most). Glide never saves passwords, codes, keys or card numbers.")
+                Text("Kept on this Mac and sent to your AI with each task. Glide never saves passwords, codes, keys or card numbers.")
             }
             Section {
                 Button("Forget Everything", role: .destructive) { save([]) }.disabled(facts.isEmpty)
                 Button("Clear Session") { model.clearSession() }
             } footer: { Text("Clear Session forgets earlier tasks in this session. It also resets after 15 minutes idle.") }
         }
-        .formStyle(.grouped)
         .onAppear { facts = Core.shared.call("memory") as? [String] ?? [] }
     }
 

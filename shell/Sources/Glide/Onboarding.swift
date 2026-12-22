@@ -1,136 +1,142 @@
 import AppKit
 import SwiftUI
 
+/// Setup in three screens: connect an AI, allow two permissions, try it.
+/// It opens on the first screen still to do, so the restart Screen Recording needs doesn't lose your place.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
-    @State private var step = 0
-    @State private var pick = "openrouter"
-    @State private var key = ""
-    @State private var status: (ok: Bool, text: String)?
-    @State private var busy = false
-    private let steps = 5
+    @State private var step: Step?
+    private enum Step: Int, CaseIterable { case connect, permissions, ready }
+
+    private var current: Step { step ?? firstToDo }
+    private var firstToDo: Step { !model.isConnected(model.settings.provider) ? .connect : PermissionStatus.shared.canWork ? .ready : .permissions }
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 24)
+            Spacer(minLength: 20)
             Group {
-                switch step {
-                case 0: welcome
-                case 1: permissions
-                case 2: shortcut
-                case 3: provider
-                default: done
+                switch current {
+                case .connect: connect
+                case .permissions: PermissionStep { step = .ready }
+                case .ready: ready
                 }
             }
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 460)
             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
-            .id(step)
-            Spacer(minLength: 24)
+            .id(current)
+            Spacer(minLength: 20)
             HStack(spacing: 6) {
-                ForEach(0..<steps, id: \.self) { i in
-                    Capsule().fill(i == step ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary)).frame(width: i == step ? 18 : 6, height: 6)
+                ForEach(Step.allCases, id: \.self) { s in
+                    Capsule().fill(s == current ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary)).frame(width: s == current ? 18 : 6, height: 6)
                 }
             }
-            .padding(.bottom, 24)
+            .accessibilityElement().accessibilityLabel("Step \(current.rawValue + 1) of \(Step.allCases.count)")
+            .padding(.bottom, 20)
         }
         .padding(.horizontal, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.smooth(duration: 0.4), value: step)
+        .animation(.smooth(duration: 0.4), value: current)
+        .onAppear { step = firstToDo }
     }
 
-    private func header(_ title: String, _ text: String) -> some View {
+    private var connect: some View {
+        VStack(spacing: 20) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
+            StepHeader("Welcome to Glide", "Ask for something, and Glide does it on your Mac. First, choose the AI it uses.")
+            ConnectView { step = PermissionStatus.shared.canWork ? .ready : .permissions }
+            Button("Skip for now") { step = PermissionStatus.shared.canWork ? .ready : .permissions }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var ready: some View {
+        VStack(spacing: 20) {
+            KeyCaps(caps).scaleEffect(1.6).padding(.bottom, 8)
+            StepHeader("Open Glide from any app", "Press these keys and type what you want. Or hold them and say it.")
+            if model.isConnected(model.settings.provider) {
+                VStack(spacing: 10) {
+                    Text("Try one now").font(.callout).foregroundStyle(.secondary)
+                    ForEach(["What’s on my screen?", "Show me where to turn on Dark Mode", "Open Notes and start a shopping list"], id: \.self) { t in
+                        Button { finish(t) } label: {
+                            HStack { Text(t); Spacer(); Image(systemName: "arrow.up.circle.fill").foregroundStyle(.tint) }
+                                .padding(.horizontal, 16).padding(.vertical, 11).contentShape(.rect(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+                    }
+                }
+            }
+            Button("Start Using Glide") { finish() }.buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+        }
+    }
+
+    /// "⌃⌥Space" as one cap per modifier, then the key.
+    private var caps: [String] {
+        let d = model.settings.shortcut.display, mods = d.prefix { "⌃⌥⇧⌘".contains($0) }
+        return mods.map(String.init) + [String(d.dropFirst(mods.count))]
+    }
+
+    private func finish(_ task: String? = nil) {
+        model.set(["onboarded": true])
+        SettingsController.shared.close()
+        PanelController.shared.show()
+        if let task { model.submit(task) }
+    }
+}
+
+private struct StepHeader: View {
+    let title: String, text: String
+    init(_ title: String, _ text: String) { self.title = title; self.text = text }
+    var body: some View {
         VStack(spacing: 8) {
-            Text(title).font(.largeTitle.weight(.semibold))
+            Text(title).font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text(text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    private func nav(back: Bool = true, next: String = "Continue", action: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 10) {
-            if back { Button("Back") { step -= 1 }.buttonStyle(.glass).controlSize(.large) }
-            Button(next) { (action ?? { step += 1 })() }.buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-        }
-        .padding(.top, 24)
-    }
+/// The two permissions Glide can't work without. Microphone and speech are asked for on first use of voice.
+private struct PermissionStep: View {
+    let next: () -> Void
+    private let status = PermissionStatus.shared
+    @State private var asked = false
 
-    private var welcome: some View {
-        VStack(spacing: 18) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
-            header("Meet Glide", "Tell your Mac what to do. Glide sees the screen, then clicks, types and navigates for you. Or it shows you how.")
-            nav(back: false, next: "Get Started")
-        }
-    }
-
-    private var permissions: some View {
-        VStack(spacing: 18) {
-            header("Let Glide see and act", "macOS asks you to allow these. You can change them later in System Settings.")
-            Form { Section { PermissionList() } }.formStyle(.grouped).scrollDisabled(true).frame(height: 290)
-            nav()
-        }
-    }
-
-    private var shortcut: some View {
-        VStack(spacing: 18) {
-            header("Open Glide from anywhere", "Press your shortcut in any app. Glide appears at the top of the screen.")
-            ShortcutRecorder().controlSize(.extraLarge)
-            Text("Click to change it.").font(.callout).foregroundStyle(.secondary)
-            nav()
-        }
-    }
-
-    private var provider: some View {
-        VStack(spacing: 16) {
-            header("Connect your AI", "Glide runs on your own AI account. No account? Choose Custom to run a free local model with Ollama.")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(model.catalog) { p in
-                    Button { pick = p.id; status = nil } label: {
-                        VStack(spacing: 6) {
-                            ProviderLogo(id: p.id, size: 22)
-                            Text(p.name.replacingOccurrences(of: "Google ", with: "")).font(.caption).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    }
-                    .buttonStyle(.glass)
-                    .tint(pick == p.id ? .accentColor : nil)
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(pick == p.id ? Color.accentColor : .clear, lineWidth: 1.5))
+    var body: some View {
+        VStack(spacing: 20) {
+            StepHeader("Allow two things", "Turn on Glide in System Settings for each. This page updates by itself.")
+            VStack(spacing: 10) {
+                row("hand.point.up.left.fill", "Accessibility", "To click and type for you", status.accessibility) {
+                    Permissions.requestAccessibility()
+                    asked = true
+                }
+                row("rectangle.dashed.badge.record", "Screen Recording", "To see what you see, only during a task", status.screen) {
+                    Permissions.requestScreen()
+                    if asked { Permissions.open("Privacy_ScreenCapture") } // macOS shows its own prompt only once
+                    asked = true
                 }
             }
-            HStack {
-                SecureField("API key", text: $key, prompt: Text(model.info(pick)?.needsKey == false ? "Optional for local models" : "Paste your \(model.info(pick)?.name ?? "") key"))
-                    .textFieldStyle(.roundedBorder).controlSize(.large)
-                if let p = model.info(pick) { Link(!p.needsKey ? "Get Ollama" : "Get a key", destination: URL(string: p.keyUrl)!) }
+            if asked, !status.canWork {
+                VStack(spacing: 6) {
+                    Text("Already on in System Settings but not here? Turn Glide off and on again there, then restart it.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Button("Restart Glide") { Permissions.relaunch() }.buttonStyle(.link)
+                }
+                .font(.callout)
             }
-            if let s = status { Label(s.text, systemImage: s.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(s.ok ? .green : .red).font(.callout) }
-            HStack(spacing: 10) {
-                Button("Back") { step -= 1 }.buttonStyle(.glass).controlSize(.large)
-                Button("Skip") { step += 1 }.buttonStyle(.glass).controlSize(.large)
-                Button { Task { await connect() } } label: { if busy { ProgressView().controlSize(.small) } else { Text("Connect") } }
-                    .buttonStyle(.glassProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(busy)
-            }
-            .padding(.top, 8)
+            Button(status.canWork ? "Continue" : "Do this later", action: next).buttonStyle(.glass).controlSize(.large)
         }
+        .task { await status.watch() }
+        // Show both checkmarks for a moment, then move on.
+        .task(id: status.canWork) { if status.canWork, (try? await Task.sleep(for: .seconds(0.8))) != nil { next() } }
     }
 
-    private var done: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green).symbolEffect(.bounce, value: step)
-            header("You’re all set", "Press \(model.settings.shortcut.display) from any app, then type or speak.")
-            nav(next: "Start Using Glide") {
-                model.set(["onboarded": true])
-                SettingsController.shared.close()
-                PanelController.shared.show()
-            }
+    private func row(_ symbol: String, _ title: String, _ detail: String, _ state: Permissions.State, _ request: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(.tint).frame(width: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.headline); Text(detail).font(.callout).foregroundStyle(.secondary) }
+            Spacer()
+            if state == .granted { Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            else { Button("Allow", action: request).buttonStyle(.glassProminent).accessibilityLabel("Allow \(title)") }
         }
-    }
-
-    private func connect() async {
-        busy = true
-        if !key.isEmpty { model.setKey(pick, key) }
-        model.set(["provider": pick])
-        switch await Core.shared.callAsync("test", ["provider": pick]) {
-        case .success: status = (true, "Connected"); try? await Task.sleep(for: .milliseconds(600)); step += 1
-        case .failure(let e): status = (false, e.message)
-        }
-        busy = false
+        .padding(16)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
     }
 }

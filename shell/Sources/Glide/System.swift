@@ -127,7 +127,7 @@ final class Voice {
 
         let locale = model.settings.voiceLocale.isEmpty ? Locale.current : Locale(identifier: model.settings.voiceLocale)
         guard let recognizer = SFSpeechRecognizer(locale: locale) else {
-            return fail("Speech recognition doesn’t support \(locale.identifier). Pick another language in Settings → General → Voice.")
+            return fail("Speech recognition doesn’t support \(locale.identifier). Pick another language in Settings → General → Advanced.")
         }
         guard recognizer.isAvailable else {
             return fail("Speech recognition isn’t available right now. Check that Dictation is on in System Settings → Keyboard, and that you’re online if this language has no on-device model.")
@@ -339,16 +339,61 @@ final class Speaker {
 
 // MARK: - Permissions
 
+/// Live permission states, shared by setup and Settings so they always agree.
+@MainActor @Observable
+final class PermissionStatus {
+    static let shared = PermissionStatus()
+    private(set) var screen = Permissions.screen
+    private(set) var accessibility = Permissions.accessibility
+    private(set) var microphone = Permissions.microphone
+    private(set) var speech = Permissions.speech
+    var canWork: Bool { screen == .granted && accessibility == .granted }
+
+    func refresh() {
+        screen = Permissions.screen
+        accessibility = Permissions.accessibility
+        microphone = Permissions.microphone
+        speech = Permissions.speech
+        InputWatch.shared.start() // needs Accessibility: starts as soon as it is on
+    }
+
+    /// Run from a view's `.task`: checks every second while that view is on screen.
+    func watch() async {
+        while !Task.isCancelled {
+            refresh()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+}
+
 enum Permissions {
     enum State { case granted, denied, unknown }
 
-    static var screen: State { CGPreflightScreenCaptureAccess() ? .granted : .denied }
+    static var screen: State { CGPreflightScreenCaptureAccess() || seesOtherWindows ? .granted : .denied }
+
+    /// CGPreflightScreenCaptureAccess can keep its launch-time answer until a restart. macOS hides other apps'
+    /// window titles without the permission, so seeing one means it is on now.
+    private static var seesOtherWindows: Bool {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return list.contains { w in
+            w[kCGWindowLayer] as? Int == 0 && w[kCGWindowOwnerPID] as? pid_t != getpid() && !(w[kCGWindowName] as? String ?? "").isEmpty
+        }
+    }
     static var accessibility: State { AXIsProcessTrusted() ? .granted : .denied }
     static var microphone: State {
         switch AVCaptureDevice.authorizationStatus(for: .audio) { case .authorized: .granted; case .notDetermined: .unknown; default: .denied }
     }
     static var speech: State {
         switch SFSpeechRecognizer.authorizationStatus() { case .authorized: .granted; case .notDetermined: .unknown; default: .denied }
+    }
+
+    /// macOS applies a new Screen Recording grant only to a fresh process.
+    @MainActor static func relaunch() {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            if error == nil { DispatchQueue.main.async { NSApp.terminate(nil) } }
+        }
     }
 
     static func requestScreen() { CGRequestScreenCaptureAccess() }

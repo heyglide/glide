@@ -212,6 +212,10 @@ struct PanelView: View {
             if model.isRunning { statusRow }
             if !model.isRunning && !model.feed.isEmpty {
                 HStack {
+                    if model.settings.provider == "chatgpt" {
+                        Text("Using ChatGPT plan").font(.caption).foregroundStyle(.secondary)
+                        Link("Manage usage", destination: chatGPTUsage).font(.caption)
+                    }
                     Spacer()
                     Button { model.clearSession() } label: { Label("New Session", systemImage: "arrow.counterclockwise") }
                         .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
@@ -291,7 +295,13 @@ struct FeedRow: View {
         case "user":
             Text(item.text).font(.callout).foregroundStyle(.secondary)
         case "error":
-            Label(item.text, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red).symbolRenderingMode(.multicolor)
+            VStack(alignment: .leading, spacing: 8) {
+                Label(item.text, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red).symbolRenderingMode(.multicolor)
+                // The core names the pane that fixes the problem: offer it as a button.
+                if item.text.contains("Settings → AI") { Button("Open AI Settings") { SettingsController.shared.show(.ai) }.buttonStyle(.glass) }
+                else if item.text.contains("Settings → Permissions") { Button("Open Permissions") { SettingsController.shared.show(.permissions) }.buttonStyle(.glass) }
+                else if item.text.contains("Select Manage usage") { Button("Manage Usage") { NSWorkspace.shared.open(chatGPTUsage) }.buttonStyle(.glassProminent) }
+            }
         default:
             Text(item.text).font(.body).textSelection(.enabled)
         }

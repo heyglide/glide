@@ -227,6 +227,11 @@ impl Control {
         self.ev(|g| g.raw(code as u16, Direction::Release))
     }
 
+    /// A media or volume key (play/pause, next, volume up, mute).
+    pub fn tap(&mut self, key: Key) -> Result<(), String> {
+        self.ev(|g| g.key(key, Direction::Click))
+    }
+
     pub fn pause(&self) {
         sleep(Duration::from_millis(self.speed.pause_ms));
     }
@@ -245,6 +250,15 @@ pub fn open(app: Option<&str>, url: Option<&str>) -> Result<(), String> {
     }
     let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
     if ok { Ok(()) } else { Err(format!("could not open {}", app.or(url).unwrap_or(""))) }
+}
+
+/// Full-screen screenshot saved to the Desktop, named like the system's own.
+pub fn screenshot() -> Result<String, String> {
+    let home = std::env::var("HOME").map_err(|_| "no home folder")?;
+    let stamp = std::process::Command::new("date").arg("+%Y-%m-%d at %H.%M.%S").output().map_err(|e| e.to_string())?;
+    let path = format!("{home}/Desktop/Screenshot {}.png", String::from_utf8_lossy(&stamp.stdout).trim());
+    let ok = std::process::Command::new("screencapture").args(["-x", &path]).status().map(|s| s.success()).unwrap_or(false);
+    if ok { Ok(path) } else { Err("screencapture failed".into()) }
 }
 
 #[cfg(test)]

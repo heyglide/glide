@@ -1,5 +1,6 @@
-//! Bring-your-own-AI providers. Two wire formats cover all of them:
-//! OpenAI-compatible chat completions and Anthropic Messages.
+//! Bring-your-own-AI providers. Two wire formats cover the API keys:
+//! OpenAI-compatible chat completions and Anthropic Messages. A third, OpenAI Responses,
+//! is only for ChatGPT plan usage.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -19,6 +20,16 @@ pub struct Info {
 }
 
 pub const CATALOG: &[Info] = &[
+    Info {
+        id: "chatgpt",
+        name: "ChatGPT",
+        base_url: "https://api.openai.com/v1",
+        format: "responses",
+        model: "gpt-6.2-sol",
+        key_url: "https://chatgpt.com/settings/usage",
+        hint: "Uses your ChatGPT plan. No API key.",
+        needs_key: true,
+    },
     Info {
         id: "openrouter",
         name: "OpenRouter",
@@ -41,11 +52,11 @@ pub const CATALOG: &[Info] = &[
     },
     Info {
         id: "anthropic",
-        name: "Anthropic",
+        name: "Claude",
         base_url: "https://api.anthropic.com/v1",
         format: "anthropic",
         model: "claude-sonnet-5-5",
-        key_url: "https://console.anthropic.com/settings/keys",
+        key_url: "https://platform.claude.com/settings/keys",
         hint: "Claude models.",
         needs_key: true,
     },
@@ -183,6 +194,10 @@ pub fn apply_thinking(p: &Provider, body: &mut Value) {
         "medium" => "medium",
         _ => "high",
     };
+    if p.format == "responses" {
+        b.insert("reasoning".into(), json!({"effort": three}));
+        return;
+    }
     if p.format == "anthropic" {
         if legacy_claude(&p.model) {
             let budget = match level {
@@ -293,6 +308,9 @@ fn finish(mut res: ureq::http::Response<ureq::Body>) -> Result<Value, HttpError>
     let status = res.status().as_u16();
     let retry_after = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok());
     let body = res.body_mut().read_to_string().map_err(|e| HttpError { status: 0, msg: e.to_string(), retry_after: None })?;
+    if status == 200 && (body.starts_with("event:") || body.starts_with("data:")) {
+        return read_stream(&body);
+    }
     let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if status >= 400 {
         log(&format!("HTTP {status}: {}", body.chars().take(2000).collect::<String>()));
@@ -309,9 +327,44 @@ fn finish(mut res: ureq::http::Response<ureq::Body>) -> Result<Value, HttpError>
     Ok(v)
 }
 
+/// Collect a finished Responses API stream into one response object.
+fn read_stream(body: &str) -> Result<Value, HttpError> {
+    let mut items = vec![];
+    let fail = |e: &Value| {
+        let code = e["code"].as_str().unwrap_or("");
+        let msg = e["message"].as_str().filter(|m| !m.is_empty()).unwrap_or(code).to_string();
+        log(&format!("Stream failed: {code}: {msg}"));
+        let status = match code {
+            "subscription_sharing_usage_limit_exceeded" | "rate_limit_exceeded" => 429,
+            "subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable" | "server_error" => 503,
+            _ => 400,
+        };
+        HttpError { status, msg, retry_after: None }
+    };
+    for v in body.lines().filter_map(|l| serde_json::from_str::<Value>(l.strip_prefix("data:")?.trim()).ok()) {
+        match v["type"].as_str().unwrap_or("") {
+            "response.output_item.done" => items.push(v["item"].clone()),
+            "response.completed" | "response.incomplete" => {
+                let mut r = v["response"].clone();
+                if !items.is_empty() {
+                    r["output"] = json!(items);
+                }
+                return Ok(r);
+            }
+            "response.failed" => return Err(fail(&v["response"]["error"])),
+            "error" => return Err(fail(if v["error"].is_object() { &v["error"] } else { &v })),
+            _ => {}
+        }
+    }
+    Err(HttpError { status: 0, msg: "the reply was cut off".into(), retry_after: None })
+}
+
 /// Append to ~/Library/Logs/Glide/core.log (never request bodies, which hold screenshots and keys).
 pub fn log(line: &str) {
     use std::io::Write;
+    if cfg!(test) {
+        return; // tests must not write to the real log
+    }
     let Some(home) = std::env::var_os("HOME") else { return };
     let dir = std::path::Path::new(&home).join("Library/Logs/Glide");
     let _ = std::fs::create_dir_all(&dir);
@@ -360,8 +413,11 @@ fn post(p: &Provider, path: &str, body: &Value) -> Result<Value, String> {
 fn describe(p: &Provider, e: HttpError) -> String {
     match e.status {
         0 => format!("Can’t reach {}: {}", p.base_url, e.msg),
-        401 | 403 => format!("The API key was refused ({}). Check it in Settings → AI Providers.", e.status),
-        404 => format!("Model “{}” wasn’t found ({}). Choose another in Settings → AI Providers.", p.model, e.msg),
+        401 if p.id == crate::chatgpt::ID => "ChatGPT didn’t accept the sign-in. Sign in again in Settings → AI.".into(),
+        403 if p.id == crate::chatgpt::ID => format!("Your ChatGPT plan can’t be used here: {}", e.msg),
+        429 if p.id == crate::chatgpt::ID => "You’ve reached a ChatGPT usage limit. Select Manage usage to review it.".into(),
+        401 | 403 => format!("That API key was refused ({}). Check it in Settings → AI.", e.status),
+        404 => format!("Model “{}” wasn’t found ({}). Choose another in Settings → AI.", p.model, e.msg),
         429 => {
             let who = info(&p.id).map_or(p.id.as_str(), |i| i.name);
             match e.retry_after {
@@ -430,6 +486,43 @@ pub fn to_anthropic(msgs: &[Msg]) -> Vec<Value> {
                 out.push(json!({"role": "assistant", "content": content}));
             }
             Msg::Tool { results } => out.push(json!({"role": "user", "content": results.iter().map(|(id, t)| json!({"type": "tool_result", "tool_use_id": id, "content": t})).collect::<Vec<_>>()})),
+        }
+    }
+    out
+}
+
+/// Responses API input. `raw` holds the model's own output items, replayed so its reasoning carries over.
+pub fn to_responses(msgs: &[Msg]) -> Vec<Value> {
+    let mut out = vec![];
+    for m in msgs {
+        match m {
+            Msg::User { text, image } => {
+                let mut parts = vec![json!({"type": "input_text", "text": text})];
+                if let Some(b64) = image {
+                    parts.push(json!({"type": "input_image", "image_url": format!("data:image/jpeg;base64,{b64}")}));
+                }
+                out.push(json!({"role": "user", "content": parts}));
+            }
+            Msg::Assistant { text, calls, raw } => {
+                let raw = raw.as_ref().and_then(Value::as_array);
+                let has_calls = raw.is_some_and(|r| r.iter().any(|i| i["type"] == "function_call"));
+                if let Some(items) = raw.filter(|_| has_calls || calls.is_empty()) {
+                    // Nothing is stored at OpenAI, so reasoning only replays when it came back encrypted.
+                    out.extend(items.iter().filter(|i| i["type"] != "reasoning" || i["encrypted_content"].is_string()).cloned());
+                    continue;
+                }
+                if !text.is_empty() {
+                    out.push(json!({"role": "assistant", "content": text}));
+                }
+                for c in calls {
+                    out.push(json!({"type": "function_call", "call_id": c.id, "namespace": "glide", "name": c.name, "arguments": c.args.to_string()}));
+                }
+            }
+            Msg::Tool { results } => {
+                for (id, text) in results {
+                    out.push(json!({"type": "function_call_output", "call_id": id, "output": text}));
+                }
+            }
         }
     }
     out
@@ -524,6 +617,37 @@ pub fn chat(p: &Provider, system: &str, msgs: &[Msg], tools: &[Tool], max_tokens
         }
         reply.input = v.pointer("/usage/input_tokens").and_then(Value::as_u64).unwrap_or(0);
         reply.output = v.pointer("/usage/output_tokens").and_then(Value::as_u64).unwrap_or(0);
+    } else if p.format == "responses" {
+        // ChatGPT plan usage requires store: false, stream: true and namespaced tools, and rejects max_output_tokens.
+        let functions: Vec<Value> = tools
+            .iter()
+            .map(|t| json!({"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters, "strict": false}))
+            .collect();
+        let mut body = json!({
+            "model": p.model, "instructions": system, "input": to_responses(msgs), "store": false, "stream": true,
+            "include": ["reasoning.encrypted_content"], "reasoning": {"effort": "low"},
+            "tools": [{"type": "namespace", "name": "glide", "description": "See and control the user's Mac.", "tools": functions}],
+        });
+        apply_thinking(p, &mut body);
+        let v = post(p, "/responses", &body).map_err(|e| thinking_hint(p, e))?;
+        reply.finish = if v["incomplete_details"]["reason"] == "max_output_tokens" { "length" } else { "stop" }.into();
+        for item in v["output"].as_array().into_iter().flatten() {
+            match item["type"].as_str() {
+                Some("message") => {
+                    let text = item["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str());
+                    reply.text.extend(text);
+                }
+                Some("function_call") => reply.calls.push(ToolCall {
+                    id: item["call_id"].as_str().unwrap_or("").into(),
+                    name: item["name"].as_str().unwrap_or("").into(),
+                    args: parse_args(&item["arguments"]),
+                }),
+                _ => {}
+            }
+        }
+        reply.raw = v.get("output").cloned();
+        reply.input = v.pointer("/usage/input_tokens").and_then(Value::as_u64).unwrap_or(0);
+        reply.output = v.pointer("/usage/output_tokens").and_then(Value::as_u64).unwrap_or(0);
     } else {
         let mut body = json!({
             "model": p.model, "messages": to_openai(system, msgs), "tool_choice": "auto",
@@ -569,6 +693,11 @@ pub fn list_models(p: &Provider) -> Result<Vec<String>, String> {
     }
     let v = r.call().map_err(|e| e.to_string())?;
     let v = finish(v).map_err(|e| describe(p, e))?;
+    if p.format == "responses" {
+        // The account's own catalog, in the order OpenAI recommends.
+        let shown = v["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list");
+        return Ok(shown.filter_map(|m| m["slug"].as_str()).map(str::to_string).collect());
+    }
     let list = v["data"].as_array().or(v["models"].as_array()).cloned().unwrap_or_default();
     let mut ids: Vec<String> =
         list.iter().filter_map(|m| m["id"].as_str().or(m["name"].as_str())).map(|s| s.trim_start_matches("models/").to_string()).collect();
@@ -602,7 +731,7 @@ fn low_latency(p: &Provider, body: &mut Value) {
 /// A 400 right after turning Thinking on usually means the model doesn't take that parameter.
 fn thinking_hint(p: &Provider, e: String) -> String {
     if p.thinking != "auto" && e.starts_with("400") {
-        format!("{e}\nThis model may not support the Thinking setting. Set Thinking to Auto in Settings → AI Providers.")
+        format!("{e}\nThis model may not support the Thinking setting. Set Thinking to Auto in Settings → AI.")
     } else {
         e
     }
@@ -641,6 +770,27 @@ mod tests {
         assert_eq!(m.len(), 3);
         assert_eq!(m[2]["content"][0]["type"], "tool_result");
         assert_eq!(m[2]["content"][2]["type"], "image");
+    }
+    #[test]
+    fn responses_shape_and_replay() {
+        let m = to_responses(&convo());
+        assert_eq!(m[0]["content"][1]["type"], "input_image");
+        assert_eq!(m[2]["type"], "function_call");
+        assert_eq!(m[3], json!({"type": "function_call_output", "call_id": "t1", "output": "ok"}));
+        let raw = json!([{"type": "reasoning", "id": "r1"}, {"type": "reasoning", "encrypted_content": "e"}, {"type": "function_call", "call_id": "t1"}]);
+        let call = ToolCall { id: "t1".into(), name: "click".into(), args: json!({}) };
+        let m = to_responses(&[Msg::Assistant { text: "ok".into(), calls: vec![call], raw: Some(raw) }]);
+        assert_eq!(m, vec![json!({"type": "reasoning", "encrypted_content": "e"}), json!({"type": "function_call", "call_id": "t1"})]);
+    }
+    #[test]
+    fn reads_response_streams() {
+        let ok = "event: x\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\"}}\n\n\
+                  data: {\"type\":\"response.completed\",\"response\":{\"output\":[],\"usage\":{\"input_tokens\":3}}}\n";
+        let v = read_stream(ok).ok().unwrap();
+        assert_eq!((&v["output"][0]["type"], &v["usage"]["input_tokens"]), (&json!("message"), &json!(3)));
+        let limit = r#"data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#;
+        assert_eq!(read_stream(limit).err().unwrap().status, 429);
+        assert_eq!(read_stream("data: {\"type\":\"response.created\"}").err().unwrap().status, 0);
     }
     #[test]
     fn json_text_fallback() {

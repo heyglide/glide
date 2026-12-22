@@ -2,17 +2,22 @@
 //! C ABI for the Swift shell: JSON in, JSON out.
 
 mod agent;
+mod ax;
+mod chatgpt;
 mod control;
+mod fastpath;
 mod providers;
+mod risk;
 mod store;
+mod vision;
 
 use serde_json::{Value, json};
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::{Arc, OnceLock};
 
 /// Shell callbacks. `capture` returns a malloc'd JSON string that Rust frees.
 pub type EventFn = extern "C" fn(json: *const c_char, ctx: *mut c_void);
-pub type CaptureFn = extern "C" fn(ctx: *mut c_void) -> *mut c_char;
+pub type CaptureFn = extern "C" fn(ctx: *mut c_void, full: c_int) -> *mut c_char;
 
 unsafe extern "C" {
     fn free(p: *mut c_void);
@@ -30,8 +35,8 @@ impl agent::Host for FfiHost {
             (self.event)(s.as_ptr(), self.ctx as *mut c_void);
         }
     }
-    fn capture(&self) -> Result<agent::Shot, String> {
-        let p = (self.capture)(self.ctx as *mut c_void);
+    fn capture(&self, full: bool) -> Result<agent::Shot, String> {
+        let p = (self.capture)(self.ctx as *mut c_void, c_int::from(full));
         if p.is_null() {
             return Err("Glide can’t see your screen. Allow Screen Recording in Settings → Permissions.".into());
         }
@@ -90,7 +95,7 @@ pub unsafe extern "C" fn glide_free(s: *mut c_char) {
 fn provider_for(core: &Core, id: &str) -> Result<providers::Provider, String> {
     let info = providers::info(id).ok_or("unknown provider")?;
     let o = core.store.get().providers.get(id).cloned().unwrap_or_default();
-    Ok(providers::Provider::build(info, &o, core.store.key(id)))
+    Ok(providers::Provider::build(info, &o, core.store.credential(id)?))
 }
 
 fn dispatch(core: &Core, v: &Value) -> Result<Value, String> {
@@ -104,7 +109,15 @@ fn dispatch(core: &Core, v: &Value) -> Result<Value, String> {
             core.store.set_key(&s("provider"), &s("key"))?;
             json!(core.store.key_hints())
         }
-        "test" => json!(providers::test(&provider_for(core, &s("provider"))?)?),
+        "chatgpt_sign_out" => json!({"revoked": chatgpt::sign_out(&core.store)?, "keys": core.store.key_hints()}),
+        "test" => {
+            let mut p = provider_for(core, &s("provider"))?;
+            // A key being tried isn't saved yet, so a typo can't replace one that works.
+            if let Some(k) = v["key"].as_str() {
+                p.key = k.trim().into();
+            }
+            json!(providers::test(&p)?)
+        }
         "models" => json!(providers::list_models(&provider_for(core, &s("provider"))?)?),
         "run" => {
             core.agent.run(s("text"));

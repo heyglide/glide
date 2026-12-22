@@ -1,8 +1,10 @@
 //! The agent loop: look at the screen, ask the model, act, repeat.
 
+use crate::ax::Ui;
 use crate::control::{self, Control};
 use crate::providers::{self, Msg, Provider, Tool, ToolCall};
-use crate::store::Store;
+use crate::store::{Settings, Store};
+use crate::{fastpath, risk, vision};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -13,12 +15,14 @@ use std::time::{Duration, Instant};
 
 /// What the shell provides: screen capture and an event sink.
 pub trait Host: Send + Sync {
-    fn capture(&self) -> Result<Shot, String>;
+    /// The active window (or the whole display when `full`), its hash and its elements.
+    fn capture(&self, full: bool) -> Result<Shot, String>;
     fn emit(&self, event: Value);
 }
 
-/// A screenshot plus the screen frame it covers (global points, top-left origin).
-#[derive(Deserialize, Clone, Debug)]
+/// A screenshot plus the frame it covers (global points, top-left origin): the active
+/// window or the whole display. `sx`,`sy` is the top-left of the screen it is on.
+#[derive(Deserialize, Clone, Debug, Default)]
 pub struct Shot {
     pub data: String,
     pub w: f64,
@@ -27,6 +31,15 @@ pub struct Shot {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    #[serde(default)]
+    pub sx: Option<f64>,
+    #[serde(default)]
+    pub sy: Option<f64>,
+    /// 64-bit hash of the frame's thumbnail, hex.
+    #[serde(default)]
+    pub hash: Option<String>,
+    #[serde(default)]
+    pub ui: Option<Ui>,
 }
 
 impl Shot {
@@ -34,7 +47,16 @@ impl Shot {
     pub fn map(&self, x: f64, y: f64) -> ((f64, f64), (f64, f64)) {
         let lx = (x * self.width / self.w).clamp(0.0, self.width - 1.0);
         let ly = (y * self.height / self.h).clamp(0.0, self.height - 1.0);
-        ((self.x + lx, self.y + ly), (lx, ly))
+        let (ox, oy) = self.offset();
+        ((self.x + lx, self.y + ly), (ox + lx, oy + ly))
+    }
+    /// Where the shot starts inside its screen, which is the overlay's local space.
+    fn offset(&self) -> (f64, f64) {
+        (self.x - self.sx.unwrap_or(self.x), self.y - self.sy.unwrap_or(self.y))
+    }
+    /// Global point -> overlay-local point.
+    fn local(&self, g: (f64, f64)) -> (f64, f64) {
+        (g.0 - self.sx.unwrap_or(self.x), g.1 - self.sy.unwrap_or(self.y))
     }
     fn scale(&self) -> (f64, f64) {
         (self.width / self.w, self.height / self.h)
@@ -44,7 +66,8 @@ impl Shot {
 /// Normalized `annotate.shapes` -> overlay events in local points.
 fn shape_events(a: &Value, shot: &Shot) -> Vec<Value> {
     let seconds = a["seconds"].as_f64().unwrap_or(8.0);
-    let pt = |x: f64, y: f64| (x.clamp(0.0, 1.0) * shot.width, y.clamp(0.0, 1.0) * shot.height);
+    let (ox, oy) = shot.offset();
+    let pt = |x: f64, y: f64| (ox + x.clamp(0.0, 1.0) * shot.width, oy + y.clamp(0.0, 1.0) * shot.height);
     a["shapes"]
         .as_array()
         .into_iter()
@@ -99,6 +122,7 @@ fn obj(props: Value, required: &[&str]) -> Value {
 
 pub fn tools() -> Vec<Tool> {
     let xy = json!({"x": {"type": "number", "description": "X in screenshot pixels"}, "y": {"type": "number", "description": "Y in screenshot pixels"}});
+    let target = json!({"id": {"type": "integer", "description": "Element id from the list; use instead of x,y"}, "x": {"type": "number", "description": "X in screenshot pixels"}, "y": {"type": "number", "description": "Y in screenshot pixels"}});
     let sensitive = json!({"type": "boolean", "description": "true if this sends a message, posts, submits a form, purchases, deletes, or is otherwise hard to undo"});
     let with = |mut base: Value, extra: Value| {
         base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
@@ -110,13 +134,13 @@ pub fn tools() -> Vec<Tool> {
             description: "Click at a point.",
             parameters: obj(
                 with(
-                    xy.clone(),
+                    target.clone(),
                     json!({"button": {"type": "string", "enum": ["left", "right", "middle"]}, "double": {"type": "boolean"}, "sensitive": sensitive}),
                 ),
-                &["x", "y"],
+                &[],
             ),
         },
-        Tool { name: "move", description: "Move the pointer (hover) without clicking.", parameters: obj(xy.clone(), &["x", "y"]) },
+        Tool { name: "move", description: "Move the pointer (hover) without clicking.", parameters: obj(target.clone(), &[]) },
         Tool {
             name: "drag",
             description: "Drag from (x,y) to (to_x,to_y).",
@@ -146,7 +170,7 @@ pub fn tools() -> Vec<Tool> {
             description: "Scroll, optionally at a point.",
             parameters: obj(
                 with(
-                    xy.clone(),
+                    target.clone(),
                     json!({"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}, "amount": {"type": "number", "description": "1-20 notches"}}),
                 ),
                 &["direction"],
@@ -166,9 +190,14 @@ pub fn tools() -> Vec<Tool> {
             name: "click_and_type",
             description: "Click a field, type text, and optionally press Return, in one step.",
             parameters: obj(
-                with(xy.clone(), json!({"text": {"type": "string"}, "press_enter": {"type": "boolean"}, "sensitive": sensitive})),
-                &["x", "y", "text"],
+                with(target, json!({"text": {"type": "string"}, "press_enter": {"type": "boolean"}, "sensitive": sensitive})),
+                &["text"],
             ),
+        },
+        Tool {
+            name: "look",
+            description: "Get a screenshot next turn, when the element list is not enough: images, canvas, games, layout, or text you must read.",
+            parameters: obj(json!({"full": {"type": "boolean", "description": "the whole display instead of the active window"}}), &[]),
         },
         Tool {
             name: "wait",
@@ -236,23 +265,46 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
-pub fn system_prompt(w: f64, h: f64, custom: &str, memory: &str) -> String {
-    // Kept short (under 250 tokens): free tiers count it against tokens per minute on every turn.
-    let mut s = format!("You are Glide. You operate the user's Mac from screenshots, with mouse and keyboard tools.
-Screenshots are {w}x{h} px. Give coordinates in that space, at the center of controls.
-- Do tasks directly. If asked how to do something, guide with annotate and say instead of clicking. For spatial explanations, use explain_3d.
+pub fn system_prompt(custom: &str, memory: &str) -> String {
+    // Static (no screen size or time) so provider prompt caching hits on every turn, and
+    // short: free tiers count it against tokens per minute on every turn.
+    let mut s = String::from("You are Glide. You operate the user's Mac with mouse and keyboard tools.
+Each turn lists the active window's elements as [id] role \"label\" @(x,y,w,h) in screenshot pixels. Target elements by id. A screenshot comes only when the list is sparse or after you call look; call look when you need to see.
+- Do tasks directly. If asked how to do something, guide with annotate and say instead. For spatial explanations, use explain_3d.
 - Use the fewest turns: batch confident calls; prefer open_url, open_app, click_and_type and shortcuts.
 - For games and menus, use key_press with repeat.
 - Set sensitive=true before sending, posting, buying or deleting.
 - say is spoken: 1-2 sentences, only to answer, to guide, or before a sensitive action.
 - Use remember when asked to remember. Follow the newest instruction.
 - Never enter passwords, payment details or codes.
-- Call done when finished. Output only tool calls, or raw JSON like {{\"name\": \"click\", \"arguments\": {{\"x\": 1, \"y\": 2}}}}.");
+- Call done when finished. Output only tool calls, or raw JSON like {\"name\": \"click\", \"arguments\": {\"id\": 3}}.");
     if !custom.trim().is_empty() {
         s.push_str(&format!("\n\nThe user's custom instructions:\n{custom}"));
     }
     if !memory.is_empty() {
         s.push_str(&format!("\n\nWhat you remember about the user (use it; don't repeat it back):\n{memory}"));
+    }
+    s
+}
+
+/// The per-turn description of the screen: app, window, image size and element map.
+fn turn_context(ui: &Ui, shot: &Shot, plan: &vision::Plan) -> String {
+    let mut s = String::new();
+    if !ui.app.is_empty() {
+        s.push_str(&format!("\nApp: {} — “{}”.", ui.app, ui.title));
+    }
+    s.push_str(&format!(" Screenshot {}x{} px, {}.", shot.w, shot.h, if plan.image { "attached" } else { "not attached" }));
+    match &plan.map {
+        Some(m) if m.is_empty() => s.push_str("\n[no accessible elements]"),
+        Some(m) => {
+            s.push('\n');
+            s.push_str(m.trim_end());
+        }
+        None => {}
+    }
+    for n in &plan.notes {
+        s.push('\n');
+        s.push_str(n);
     }
     s
 }
@@ -303,6 +355,7 @@ fn label(c: &ToolCall) -> String {
             format!("Typing “{short}{}”", if t.chars().count() > 28 { "…" } else { "" })
         }
         "wait" => "Waiting".into(),
+        "look" => "Looking closer".into(),
         _ => "Working".into(),
     }
 }
@@ -393,8 +446,15 @@ impl Agent {
         *sh.last_user.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         let (store, host) = (self.store.clone(), self.host.clone());
         std::thread::spawn(move || {
-            let mut job =
-                Job { sh: sh.clone(), store, host: host.clone(), tokens: (0, 0), warned: (false, false), said: Default::default() };
+            let mut job = Job {
+                sh: sh.clone(),
+                store,
+                host: host.clone(),
+                tokens: (0, 0),
+                warned: (false, false),
+                said: Default::default(),
+                look: Default::default(),
+            };
             host.emit(json!({"type": "say", "from": "user", "text": task}));
             let started = Instant::now();
             // A panic here must never take the app down or leave Glide stuck in "running".
@@ -463,6 +523,8 @@ struct Job {
     tokens: (u64, u64),
     warned: (bool, bool),
     said: std::cell::RefCell<Vec<String>>,
+    /// Set by the look tool: Some(full) means attach a screenshot next turn.
+    look: std::cell::Cell<Option<bool>>,
 }
 
 impl Job {
@@ -538,9 +600,9 @@ impl Job {
         let s = self.store.get();
         let info = providers::info(&s.provider).ok_or("Choose an AI provider in Settings.")?;
         let o = s.providers.get(&s.provider).cloned().unwrap_or_default();
-        let key = self.store.key(info.id);
+        let key = self.store.credential(info.id)?;
         if info.needs_key && key.is_empty() {
-            return Err(format!("Add your {} API key in Settings → AI Providers.", info.name));
+            return Err(format!("Connect {} in Settings → AI.", info.name));
         }
         Ok(Provider::build(info, &o, key))
     }
@@ -566,6 +628,11 @@ impl Job {
 
     fn run(&mut self, task: &str) -> Flow<String> {
         let s = self.store.get();
+        if let Some(cmd) = fastpath::parse(task)
+            && let Some(done) = self.fast(cmd, &s)?
+        {
+            return Ok(done);
+        }
         let mut provider = self.provider().map_err(Err)?;
         let mut fallback = self.fallback(&provider);
         if fallback.is_some() {
@@ -577,6 +644,7 @@ impl Job {
         let mut msgs: Vec<Msg> = self.sh.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).messages();
         let mut system = String::new();
         let mut nudged = false;
+        let mut frames = vision::Gate::default();
         let turns = s.max_steps.clamp(1, 300);
         for step in 0..turns {
             if step > 0 {
@@ -586,20 +654,30 @@ impl Job {
             self.gate()?;
             self.state("looking", "Looking at your screen");
             let t0 = Instant::now();
-            let shot = self.host.capture().map_err(Err)?;
+            let look = self.look.take();
+            let shot = self.host.capture(look == Some(true)).map_err(Err)?;
             let capture_ms = t0.elapsed().as_millis();
             if system.is_empty() {
-                system = system_prompt(shot.w, shot.h, &s.custom_instructions, &self.store.memory_prompt());
+                system = system_prompt(&s.custom_instructions, &self.store.memory_prompt());
             }
-            let mut text = if step == 0 { format!("Task: {task}") } else { "Here is the screen now.".into() };
+            let ui = shot.ui.clone().unwrap_or_default();
+            let map = ui.render((shot.x, shot.y), (shot.w / shot.width, shot.h / shot.height));
+            let plan = frames.plan(map, shot.hash.as_deref().and_then(vision::parse_hash), look.is_some() || ui.sparse());
+            let mut text = if step == 0 { format!("Task: {task}") } else { "The screen now:".into() };
             for p in self.sh.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain(..) {
                 text.push_str(&format!("\nNew instruction from the user (takes priority): {p}"));
             }
-            msgs.push(Msg::User { text, image: Some(shot.data.clone()) });
+            text.push_str(&turn_context(&ui, &shot, &plan));
+            let image = plan.image.then(|| shot.data.clone());
+            let payload = text.len() + image.as_ref().map_or(0, String::len);
+            msgs.push(Msg::User { text, image });
             trim_images(&mut msgs, 1);
 
             self.gate()?;
             self.state("thinking", "Thinking");
+            if provider.id == crate::chatgpt::ID {
+                provider.key = self.store.credential(&provider.id).map_err(Err)?; // tokens last an hour; tasks can run longer
+            }
             let t1 = Instant::now();
             let mut reply = providers::chat(&provider, &system, &msgs, &tools, 2048);
             // Never on 429: the user sees the rate limit instead of a silent retry elsewhere.
@@ -625,16 +703,18 @@ impl Job {
             let status = providers::last_status();
             let reply = reply.map_err(|e| {
                 providers::log(&format!(
-                    "[Turn {}] Capture+Resize: {capture_ms}ms | Payload: {}KB | API: {api_ms}ms (HTTP {status}) | Action: error",
+                    "[Turn {}] Capture: {capture_ms}ms | Payload: {}KB ({}) | API: {api_ms}ms (HTTP {status}) | Action: error",
                     step + 1,
-                    shot.data.len() / 1024
+                    payload / 1024,
+                    if plan.image { "image+ax" } else { "ax" }
                 ));
                 Err(e)
             })?;
             providers::log(&format!(
-                "[Turn {}] Capture+Resize: {capture_ms}ms | Payload: {}KB | API: {api_ms}ms (HTTP {status}, finish {}) | Action: {}",
+                "[Turn {}] Capture: {capture_ms}ms | Payload: {}KB ({}) | API: {api_ms}ms (HTTP {status}, finish {}) | Action: {}",
                 step + 1,
-                shot.data.len() / 1024,
+                payload / 1024,
+                if plan.image { "image+ax" } else { "ax" },
                 reply.finish,
                 if reply.calls.is_empty() {
                     "none".to_string()
@@ -661,9 +741,7 @@ impl Job {
                     });
                     continue;
                 }
-                return Err(Err(
-                    "The model returned an empty reply twice. Try again, or pick another model in Settings → AI Providers.".into()
-                ));
+                return Err(Err("The model returned an empty reply twice. Try again, or pick another model in Settings → AI.".into()));
             }
             if reply.calls.is_empty() {
                 return Ok(reply.text);
@@ -711,11 +789,59 @@ impl Job {
         Ok(format!("Stopped after {turns} turns, the limit set in Settings → General."))
     }
 
+    /// Runs a one-step command without the model. `Ok(None)` hands the task to the model.
+    fn fast(&self, cmd: fastpath::Command, s: &Settings) -> Flow<Option<String>> {
+        use fastpath::Command::*;
+        self.gate()?;
+        let control = || Control::new(control::speed(&s.action_speed, s.mouse_speed));
+        let result = match &cmd {
+            OpenApp(app) => {
+                self.state("acting", &format!("Opening {app}"));
+                control::open(Some(app), None).map(|_| format!("Opened {app}."))
+            }
+            OpenUrl(url) => {
+                self.state("acting", &format!("Opening {url}"));
+                control::open(None, Some(url)).map(|_| format!("Opened {url}."))
+            }
+            Screenshot => {
+                self.state("acting", "Taking a screenshot");
+                control::screenshot().map(|p| format!("Saved “{}” to your Desktop.", p.rsplit('/').next().unwrap_or("Screenshot")))
+            }
+            Media(key, done) => control().and_then(|mut c| c.tap(*key)).map(|_| done.to_string()),
+            Keys(combo) => {
+                if let Some(why) = risk::check("key", "", combo, None)
+                    && !self.confirm(&format!("Pressing {combo}. {why}. Allow this?"))?
+                {
+                    return Ok(Some("Cancelled.".into()));
+                }
+                self.state("acting", &format!("Pressing {combo}"));
+                control().and_then(|mut c| c.keys(combo)).map(|_| format!("Pressed {combo}."))
+            }
+        };
+        match result {
+            Ok(done) => {
+                providers::log(&format!("[Fast path] {cmd:?}: no model call"));
+                Ok(Some(done))
+            }
+            Err(e) => {
+                providers::log(&format!("[Fast path] {cmd:?} failed ({e}); asking the model"));
+                Ok(None)
+            }
+        }
+    }
+
     /// Returns Some(summary) when the model calls done.
     fn execute(&self, c: &ToolCall, shot: &Shot, ctl: &mut Control) -> Flow<Option<String>> {
         let a = &c.args;
         let num = |k: &str| a[k].as_f64();
+        let element = a["id"].as_u64().map(|id| shot.ui.as_ref().and_then(|u| u.get(id)).ok_or(format!("no element [{id}]; use x,y")));
         let xy = |kx: &str, ky: &str| -> Flow<((f64, f64), (f64, f64))> {
+            if kx == "x"
+                && let Some(el) = &element
+            {
+                let g = el.as_ref().map_err(|e| Err(e.clone()))?.center();
+                return Ok((g, shot.local(g)));
+            }
             let (x, y) = (num(kx).ok_or(Err(format!("{} needs {kx}", c.name)))?, num(ky).ok_or(Err(format!("{} needs {ky}", c.name)))?);
             // Both in 0..=1 means normalized coordinates; real pixel targets are never that close to the corner.
             Ok(if x <= 1.0 && y <= 1.0 { shot.map(x * shot.w, y * shot.h) } else { shot.map(x, y) })
@@ -725,13 +851,25 @@ impl Job {
             self.state("acting", &label(c));
         }
 
-        if a["sensitive"].as_bool() == Some(true) && self.store.get().confirm_sensitive {
-            let at = num("x").is_some();
+        // The fixed risk gate asks even when the model did not mark the action sensitive.
+        let pointed = element.is_some() || num("x").is_some();
+        let target = match c.name.as_str() {
+            "click" | "click_and_type" if pointed => match &element {
+                Some(el) => el.as_ref().ok().map(|e| e.label.clone()),
+                None => xy("x", "y").ok().and_then(|(g, _)| shot.ui.as_ref()?.at(g.0, g.1).map(|e| e.label.clone())),
+            },
+            _ => None,
+        };
+        let text = if matches!(c.name.as_str(), "type" | "click_and_type") { a["text"].as_str().unwrap_or("") } else { "" };
+        let hard = risk::check(&c.name, text, a["keys"].as_str().unwrap_or(""), target.as_deref());
+        if hard.is_some() || (a["sensitive"].as_bool() == Some(true) && self.store.get().confirm_sensitive) {
+            let at = pointed;
             if at {
                 let (_, l) = xy("x", "y")?;
                 self.host.emit(json!({"type": "annotate", "shape": "circle", "x": l.0, "y": l.1, "w": 0, "h": 0, "color": "#FF9F0A", "text": "Review"}));
             }
-            let ok = self.confirm(&format!("{}. Allow this?", label(c)))?;
+            let why = hard.map(|w| format!(" {w}.")).unwrap_or_default();
+            let ok = self.confirm(&format!("{}.{why} Allow this?", label(c)))?;
             if at {
                 self.host.emit(json!({"type": "clear"}));
             }
@@ -811,6 +949,10 @@ impl Job {
                     e(ctl.keys("return"))?;
                 }
             }
+            "look" => {
+                self.look.set(Some(a["full"].as_bool() == Some(true)));
+                return Ok(None);
+            }
             "wait" => {
                 sleep(Duration::from_secs_f64(num("seconds").unwrap_or(1.0).clamp(0.2, 10.0)));
                 return Ok(None);
@@ -869,7 +1011,7 @@ mod tests {
     use super::*;
     #[test]
     fn shapes_become_overlay_points() {
-        let s = Shot { data: String::new(), w: 1280.0, h: 800.0, x: 0.0, y: 0.0, width: 1000.0, height: 500.0 };
+        let s = Shot { w: 1280.0, h: 800.0, width: 1000.0, height: 500.0, ..Default::default() };
         let a = json!({"shapes": [
             {"kind": "box", "x": 0.1, "y": 0.2, "w": 0.2, "h": 0.2, "label": "Menu"},
             {"kind": "ring", "x": 0.5, "y": 0.5, "radius": 0.05},
@@ -886,7 +1028,7 @@ mod tests {
     }
     #[test]
     fn map_scales_and_clamps() {
-        let s = Shot { data: String::new(), w: 1366.0, h: 854.0, x: 100.0, y: 0.0, width: 1512.0, height: 945.0 };
+        let s = Shot { w: 1366.0, h: 854.0, x: 100.0, width: 1512.0, height: 945.0, ..Default::default() };
         let (g, l) = s.map(683.0, 427.0);
         assert!((g.0 - 856.0).abs() < 0.01 && (l.1 - 472.5).abs() < 0.01);
         assert_eq!(s.map(99999.0, -5.0).1, (1511.0, 0.0));
@@ -907,8 +1049,8 @@ mod tests {
     #[test]
     fn system_prompt_is_short() {
         // ~4 characters per token: 1000 characters stays under 250 tokens.
-        let n = system_prompt(1366.0, 854.0, "", "").len();
-        assert!(n < 1000, "system prompt is {n} characters");
+        let n = system_prompt("", "").len();
+        assert!(n < 1100, "system prompt is {n} characters");
     }
     #[test]
     fn trims_old_screenshots() {

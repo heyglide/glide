@@ -53,6 +53,9 @@ pub struct Settings {
     /// AVSpeechSynthesisVoice identifier; empty = best voice for the language.
     pub voice: String,
     pub usage: HashMap<String, Usage>,
+    /// Sign in with ChatGPT: this Mac's random host ID and the client ID OpenAI issued. Neither is a secret.
+    pub agent_host_id: String,
+    pub chatgpt_client_id: String,
 }
 
 impl Default for Shortcut {
@@ -80,6 +83,8 @@ impl Default for Settings {
             speak: true,
             voice: String::new(),
             usage: HashMap::new(),
+            agent_host_id: String::new(),
+            chatgpt_client_id: String::new(),
         }
     }
 }
@@ -215,6 +220,11 @@ impl Store {
         k
     }
 
+    /// What goes in the request: the saved key, or a fresh ChatGPT access token. May use the network.
+    pub fn credential(&self, provider: &str) -> Result<String, String> {
+        if provider == crate::chatgpt::ID { crate::chatgpt::token(self) } else { Ok(self.key(provider)) }
+    }
+
     pub fn set_key(&self, provider: &str, key: &str) -> Result<(), String> {
         let key = key.trim();
         let r = if key.is_empty() {
@@ -237,7 +247,12 @@ impl Store {
             .iter()
             .filter_map(|p| {
                 let k = self.key(p.id);
-                (!k.is_empty()).then(|| (p.id.to_string(), format!("••••{}", &k[k.len().saturating_sub(4)..])))
+                let hint = if p.id == crate::chatgpt::ID {
+                    crate::chatgpt::account(&k)
+                } else {
+                    format!("••••{}", k.get(k.len().saturating_sub(4)..).unwrap_or(""))
+                };
+                (!k.is_empty()).then(|| (p.id.to_string(), hint))
             })
             .collect()
     }

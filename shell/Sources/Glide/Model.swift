@@ -22,6 +22,8 @@ struct Settings: Codable, Equatable {
     var speak = true
     var voice = ""
     var usage: [String: Usage] = [:]
+    var agentHostId = ""
+    var chatgptClientId = ""
 }
 
 struct ProviderInfo: Codable, Identifiable, Hashable {
