@@ -19,7 +19,7 @@
       <svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg>
     </a>
     <ul class="gnav-list" id="gnavList">
-      <li class="has-fly"><a href="index.html#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="index.html#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="index.html#models">AI providers</a></li><li><a href="index.html#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
+      <li class="has-fly"><a href="index.html#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#sees">How it sees</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="index.html#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="index.html#models">AI providers</a></li><li><a href="index.html#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
       <li><a href="index.html#act">Act</a></li>
       <li><a href="index.html#explain">Explain</a></li>
       <li><a href="index.html#voice">Voice</a></li>
@@ -50,7 +50,7 @@
   <p class="doc-lede">Get set up, fix permissions, and tell us when something breaks.</p>
 </header>
 <div class="help-grid">
-  <a class="help-card" href="#start"><h2>Get started</h2><p>Install, add a key, run your first task.</p></a>
+  <a class="help-card" href="#start"><h2>Get started</h2><p>Install, connect an AI, run your first task.</p></a>
   <a class="help-card" href="#permissions"><h2>Permissions</h2><p>Screen Recording, Accessibility and voice.</p></a>
   <a class="help-card" href="#providers"><h2>Providers and keys</h2><p>Pick a model, or run one on your Mac.</p></a>
   <a class="help-card" href="#bug"><h2>Report a bug</h2><p>What to include so we can fix it fast.</p></a>
@@ -59,8 +59,8 @@
   <section id="start">
     <h2>Get started</h2>
     <ol>
-      <li>Open Glide. Onboarding asks for the permissions it needs and walks you through adding a provider.</li>
-      <li>Choose a provider in Settings and paste your API key. Keys are stored in your login Keychain.</li>
+      <li>Open Glide and connect an AI: continue with ChatGPT or OpenRouter, paste an API key, or use a model on your Mac.</li>
+      <li>Allow Screen Recording and Accessibility.</li>
       <li>Press <kbd>⌃</kbd><kbd>Space</kbd> in any app. You can change the shortcut in Settings → General.</li>
       <li>Type or speak what you want done, then press <kbd>Return</kbd>.</li>
     </ol>
@@ -71,9 +71,9 @@
     <table>
       <thead><tr><th scope="col">Permission</th><th scope="col">Why Glide needs it</th></tr></thead>
       <tbody>
-        <tr><td>Screen Recording</td><td>To see the screen. Glide’s own windows are left out of every screenshot.</td></tr>
-        <tr><td>Accessibility</td><td>To click and type, and to notice when you take over.</td></tr>
-        <tr><td>Microphone, Speech Recognition</td><td>Optional, for voice.</td></tr>
+        <tr><td>Screen Recording</td><td>To take a screenshot when the text of a window isn’t enough. Glide’s own windows are left out.</td></tr>
+        <tr><td>Accessibility</td><td>To read the controls in the front window, click and type, and notice when you take over.</td></tr>
+        <tr><td>Microphone, Speech Recognition</td><td>Optional. Glide asks the first time you use voice.</td></tr>
       </tbody>
     </table>
     <h3>Glide can’t see or click</h3>
@@ -81,10 +81,11 @@
   </section>
   <section id="providers">
     <h2>Providers and keys</h2>
-    <p>Glide runs on your own AI account: OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Groq, xAI, Mistral or Together AI. Each provider bills you directly, under its own terms.</p>
+    <p>Glide runs on your own AI account. Sign in with ChatGPT to use your plan (preview), sign in with OpenRouter, or paste a key from OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Groq, xAI, Mistral or Together AI. Each provider bills you directly, under its own terms.</p>
+    <p>Claude Pro and Max plans can’t be connected, because Anthropic doesn’t allow it. Use an API key from the Claude Console instead.</p>
     <p>To run a model on your Mac, choose Custom and point it at an OpenAI-compatible server such as Ollama, LM Studio, vLLM or llama.cpp. Glide works best with models that accept images and call tools.</p>
     <h3>A task fails right away</h3>
-    <p>Check that the key is valid and has credit, and that the model you picked supports images. If a session token limit is set in Settings, a long task can reach it.</p>
+    <p>Check that the key is valid and has credit, and that the model you picked supports images. If you set a token limit per task in Settings, a long task can reach it.</p>
   </section>
   <section id="bug">
     <h2>Report a bug</h2>
@@ -106,19 +107,19 @@
       <img class="foot-icon" src="images/icon.png" width="72" height="72" alt="" loading="lazy">
       <div class="foot-cta-text">
         <h2 id="foot-title">Get Glide.</h2>
-        <p>Bring your own key, or run a model right on your Mac.</p>
+        <p>Free and open source. Use your ChatGPT plan, your own key, or a model on your Mac.</p>
       </div>
       <a class="btn foot-btn" href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a>
     </div>
 
     <nav class="foot-cols" aria-label="Footer">
-      <div><h3>Glide</h3><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div>
+      <div><h3>Glide</h3><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#sees">How it sees</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div>
       <div><h3>Trust</h3><ul><li><a href="index.html#privacy">Privacy</a></li><li><a href="support.html#permissions">Permissions</a></li><li><a href="index.html#faq">Your keys</a></li></ul></div>
       <div><h3>Resources</h3><ul><li><a href="changelog.html">Changelog</a></li><li><a href="docs.html">Documentation</a></li><li><a href="https://github.com/heyglide/glide">GitHub</a></li><li><a href="index.html#faq">FAQ</a></li></ul></div>
       <div><h3>Support</h3><ul><li><a href="support.html">Get help</a></li><li><a href="support.html#bug">Report a bug</a></li><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></div>
     </nav>
 
-    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screenshots are sent only while a task you started is running, and only to the provider you picked. Glide 0.2 requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
+    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screen contents are sent only while a task you started is running, and only to the provider you picked. Glide requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
 
     <div class="foot-bar">
       <a class="foot-brand" href="#top"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg><span>Glide</span></a>

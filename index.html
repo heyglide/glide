@@ -3,8 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glide</title>
-<meta name="description" content="Glide sees your screen, moves its own cursor, clicks and types. Native on Mac. Bring your own key.">
+<title>Glide: your Mac, on autopilot</title>
+<meta name="description" content="Glide reads your screen, moves its own cursor, clicks and types. A free, open-source Mac agent that runs on your ChatGPT plan, your own key, or a model on your Mac.">
+<link rel="canonical" href="https://glide.kebabmario.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://glide.kebabmario.dev/">
+<meta property="og:title" content="Glide: your Mac, on autopilot">
+<meta property="og:description" content="Glide reads your screen, moves its own cursor, clicks and types. Free and open source.">
+<meta property="og:image" content="https://glide.kebabmario.dev/images/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Glide typing and formatting text in TextEdit with its own cursor.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="images/icon.png">
 <link rel="stylesheet" href="styles.css">
 <script>document.documentElement.classList.add("js")</script>
@@ -20,7 +31,7 @@
       <svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg>
     </a>
     <ul class="gnav-list" id="gnavList">
-      <li class="has-fly"><a href="#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="#overview">Overview</a></li><li><a href="#act">Act</a></li><li><a href="#explain">Draw and explain</a></li><li><a href="#voice">Voice</a></li><li><a href="#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="#models">AI providers</a></li><li><a href="#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
+      <li class="has-fly"><a href="#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="#overview">Overview</a></li><li><a href="#sees">How it sees</a></li><li><a href="#act">Act</a></li><li><a href="#explain">Draw and explain</a></li><li><a href="#voice">Voice</a></li><li><a href="#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="#models">AI providers</a></li><li><a href="#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
       <li><a href="#act">Act</a></li>
       <li><a href="#explain">Explain</a></li>
       <li><a href="#voice">Voice</a></li>
@@ -50,27 +61,92 @@
   <section class="hero" id="top">
     <img class="hero-icon rise" src="images/icon.png" width="128" height="128" alt="">
     <p class="hero-name rise" style="--d:.08s">Glide</p>
-    <h1 class="rise" style="--d:.16s">Your computer, on&nbsp;autopilot. Or right beside&nbsp;you.</h1>
+    <h1 class="rise" style="--d:.16s">Your computer, on&nbsp;autopilot.<br>Or right beside&nbsp;you.</h1>
     <div class="hero-cta rise" id="download" style="--d:.26s">
       <a class="btn btn-mac" href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg"><span class="mac-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><i class="sf-mac"></i></span><span class="btn-label">Download for Mac</span><svg class="btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v12m0 0-5-5m5 5 5-5M5.5 20h13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <a class="btn-gh" href="https://github.com/heyglide/glide"><svg class="gh-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.7-.2.7-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6 0-.6 0-.6 1 .1 1.5 1 1.5 1 .8 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.2-2.1-.3-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.5 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.3.2 2.3.1 2.5.6.7 1 1.6 1 2.6 0 3.7-2.2 4.4-4.3 4.7.3.3.6.8.6 1.6v2.4c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>View on GitHub<svg class="gh-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
-    <div class="brew rise" style="--d:.3s"><span class="brew-label">Or with Homebrew</span><div class="brew-box"><code class="brew-cmd"><span class="brew-prompt" aria-hidden="true">$</span>brew install --cask heyglide/tap/glide</code><button class="brew-copy" type="button" data-copy="brew install --cask heyglide/tap/glide" aria-label="Copy the Homebrew command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 5V3.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg><span class="brew-done" aria-hidden="true">Copied</span></button></div><span class="vh" role="status" aria-live="polite"></span></div>
+    <div class="brew rise" style="--d:.3s"><span class="brew-label vh">Or install with Homebrew</span><div class="brew-box"><code class="brew-cmd"><span class="brew-prompt" aria-hidden="true">$</span>brew install --cask heyglide/tap/glide</code><button class="brew-copy" type="button" data-copy="brew install --cask heyglide/tap/glide" aria-label="Copy the Homebrew command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 5V3.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3.5V9A1.5 1.5 0 0 0 4 10.5h1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg><span class="brew-done" aria-hidden="true">Copied</span></button></div><span class="vh" role="status" aria-live="polite"></span></div>
     <p class="fine rise" style="--d:.32s">Requires a Mac with Apple Silicon and macOS 26 or later.</p>
-    <p class="shields rise" style="--d:.4s"><img src="images/badges/license.svg" width="79" height="20" alt="License: MIT"><img src="images/badges/version.svg" width="89" height="20" alt="Version: 0.3.0"><img src="images/badges/platform.svg" width="133" height="20" alt="Platform: macOS 26 or later"><img src="images/badges/arch.svg" width="115" height="20" alt="Architecture: Apple Silicon"></p>
 
     <figure class="mbp rise" id="mbp" style="--d:.42s">
-      <div class="mbp-screen" role="img" aria-label="Glide on a MacBook Pro: the Glide panel at the top of the screen, and a 3D card explaining CPU cache layers.">
+      <div class="mbp-screen" role="img" aria-label="A recording of Glide on a Mac. Someone types: Click align center, type Hello from Glide, select all, click bold. Glide’s own cursor then does each step in TextEdit.">
         <div class="mac-bar" aria-hidden="true"><div><svg viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><b>Glide</b><span>Edit</span><span>Window</span></div><div><svg viewBox="0 0 256 256"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg><svg viewBox="0 0 24 24"><path d="M12 18.5a1.6 1.6 0 1 1 0 .01ZM5.6 12.3a9.2 9.2 0 0 1 12.8 0l-1.5 1.5a7.1 7.1 0 0 0-9.8 0Zm-3-3a13.4 13.4 0 0 1 18.8 0l-1.5 1.5a11.3 11.3 0 0 0-15.8 0Zm6 6a5 5 0 0 1 6.8 0l-1.5 1.5a2.9 2.9 0 0 0-3.8 0Z"/></svg><svg viewBox="0 0 30 14"><rect x=".75" y=".75" width="25" height="12.5" rx="3.4" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5"/><rect x="3" y="3" width="17" height="8" rx="1.6"/><path d="M27.7 4.6c1.1.4 1.6 1.3 1.6 2.4s-.5 2-1.6 2.4Z" fill-opacity=".6"/></svg><span>Sun Dec 20&nbsp;&nbsp;9:41 AM</span></div></div>
-        <img class="mbp-panel" src="images/panel.png" width="720" height="235" alt="">
-        <img class="mbp-card" src="images/explain.png" width="440" height="440" alt="">
+        <video class="mbp-run" id="run" src="images/run.mp4" poster="images/run.jpg" width="1424" height="800" muted loop playsinline preload="metadata" tabindex="-1"></video>
       </div>
       <img class="mbp-frame" src="images/macbook-pro.png" width="800" height="484" alt="">
+      <figcaption class="mbp-cap"><span>A real Glide run in TextEdit, at full speed.</span><button class="playbtn" id="runBtn" type="button" aria-label="Play the recording"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M5 3.2v9.6l7.6-4.8z"/><path class="i-pause" d="M4.6 3.4h2.3v9.2H4.6zM9.1 3.4h2.3v9.2H9.1z"/></svg></button></figcaption>
     </figure>
   </section>
 
   <section class="statement" id="overview">
-    <p data-words><img class="inl" src="images/icon.png" width="64" height="64" alt="Glide"> looks at your screen, moves its own cursor, clicks and types. It reaches the next step in about two seconds, from a native <img class="inl" src="images/rust.svg" width="24" height="24" alt="Rust"> core and a <img class="inl" src="images/swift.svg" width="24" height="24" alt="Swift"> shell. Use your own key, or a model that runs on your <i class="inl sf-mac" role="img" aria-label="Mac"></i> Mac.</p>
+    <p data-words><img class="inl" src="images/icon.png" width="64" height="64" alt="Glide"> reads your screen, moves its own cursor, clicks and types. It reaches the next step in about two seconds, from a native <img class="inl" src="images/rust.svg" width="24" height="24" alt="Rust"> core and a <img class="inl" src="images/swift.svg" width="24" height="24" alt="Swift"> shell. Use your ChatGPT plan, your own key, or a model that runs on your <i class="inl sf-mac" role="img" aria-label="Mac"></i> Mac.</p>
+    <p class="shields" data-reveal><img src="images/badges/license.svg" width="79" height="20" alt="License: MIT"><img src="images/badges/version.svg" width="89" height="20" alt="Version: 0.3.0"><img src="images/badges/platform.svg" width="133" height="20" alt="Platform: macOS 26 or later"><img src="images/badges/arch.svg" width="115" height="20" alt="Architecture: Apple Silicon"></p>
+  </section>
+
+  <section class="sees" id="sees" aria-labelledby="sees-title">
+    <div class="sees-stage">
+      <h2 class="sees-title" id="sees-title">It reads your apps.<br><span>It only looks when it has&nbsp;to.</span></h2>
+      <div class="sees-body">
+        <ol class="sees-list" aria-hidden="true"><li style="--i:0"><b>[1]</b> btn <em>""</em> @(362,234,16,16)</li><li style="--i:1"><b>[2]</b> btn <em>"this button also has an action to zoom the window"</em> @(408,234,16,16)</li><li style="--i:2"><b>[3]</b> btn <em>""</em> @(385,234,16,16)</li><li style="--i:3"><b>[4]</b> menu <em>"Edited"</em> @(547,233,55,18)</li><li style="--i:4"><b>[5]</b> textarea <em>""</em> @(354,326,700,214)</li><li style="--i:5"><b>[6]</b> menu <em>"paragraph style"</em> @(361,265,48,22)</li><li style="--i:6"><b>[7]</b> btn <em>"text color"</em> @(502,265,22,22)</li><li style="--i:7"><b>[8]</b> btn <em>"text background color"</em> @(527,265,22,22)</li><li style="--i:8"><b>[9]</b> popup <em>"typeface"</em> @(552,265,82,22)</li><li style="--i:9"><b>[10]</b> popup <em>"style"</em> @(637,265,82,22)</li><li style="--i:10"><b>[11]</b> combo <em>"font size"</em> @(722,265,52,22)</li><li style="--i:11"><b>[12]</b> menu <em>"list style"</em> @(878,265,48,22)</li><li style="--i:12"><b>[13]</b> popup <em>"line spacing"</em> @(929,265,53,22)</li><li style="--i:13"><b>[14]</b> check <em>"bold"</em> @(413,267,21,20)</li><li style="--i:14"><b>[15]</b> check <em>"italic"</em> @(434,267,22,20)</li><li style="--i:15"><b>[16]</b> check <em>"underline"</em> @(456,267,21,20)</li><li style="--i:16"><b>[17]</b> check <em>"strikethrough"</em> @(478,267,22,20)</li><li style="--i:17"><b>[18]</b> btn <em>"font size"</em> @(751,269,19,13)</li><li style="--i:18"><b>[19]</b> check <em>"align left"</em> @(778,267,24,20)</li><li style="--i:19"><b>[20]</b> check <em>"align center"</em> @(803,267,24,20)</li><li style="--i:20"><b>[21]</b> check <em>"align right"</em> @(827,267,24,20)</li><li style="--i:21"><b>[22]</b> check <em>"fully justify"</em> @(852,267,24,20)</li><li style="--i:22"><b>[23]</b> check <em>"highlight"</em> @(986,267,25,20)</li><li style="--i:23"><b>[24]</b> menu <em>"highlight color"</em> @(1012,267,24,20)</li></ol>
+        <div class="sees-view" role="img" aria-label="A TextEdit window taken apart: 24 buttons, menus and fields lift off it, each one listed as a line of text with its name and position.">
+          <div class="sees-win"><i style="--x:8;--y:8;--w:16;--h:16;--z:104;--i:0"></i><i style="--x:54;--y:8;--w:16;--h:16;--z:138;--i:1"></i><i style="--x:31;--y:8;--w:16;--h:16;--z:172;--i:2"></i><i style="--x:193;--y:7;--w:55;--h:18;--z:70;--i:3"></i><i style="--x:0;--y:100;--w:700;--h:214;--z:24;--i:4"></i><i style="--x:7;--y:39;--w:48;--h:22;--z:138;--i:5"></i><i style="--x:148;--y:39;--w:22;--h:22;--z:172;--i:6"></i><i style="--x:173;--y:39;--w:22;--h:22;--z:70;--i:7"></i><i style="--x:198;--y:39;--w:82;--h:22;--z:104;--i:8"></i><i style="--x:283;--y:39;--w:82;--h:22;--z:138;--i:9"></i><i style="--x:368;--y:39;--w:52;--h:22;--z:172;--i:10"></i><i style="--x:524;--y:39;--w:48;--h:22;--z:70;--i:11"></i><i style="--x:575;--y:39;--w:53;--h:22;--z:104;--i:12"></i><i style="--x:59;--y:41;--w:21;--h:20;--z:138;--i:13"></i><i style="--x:80;--y:41;--w:22;--h:20;--z:172;--i:14"></i><i style="--x:102;--y:41;--w:21;--h:20;--z:70;--i:15"></i><i style="--x:124;--y:41;--w:22;--h:20;--z:104;--i:16"></i><i style="--x:397;--y:43;--w:19;--h:13;--z:138;--i:17"></i><i style="--x:424;--y:41;--w:24;--h:20;--z:172;--i:18"></i><i style="--x:449;--y:41;--w:24;--h:20;--z:70;--i:19"></i><i style="--x:473;--y:41;--w:24;--h:20;--z:104;--i:20"></i><i style="--x:498;--y:41;--w:24;--h:20;--z:138;--i:21"></i><i style="--x:632;--y:41;--w:25;--h:20;--z:172;--i:22"></i><i style="--x:658;--y:41;--w:24;--h:20;--z:70;--i:23"></i></div>
+        </div>
+      </div>
+      <div class="sees-foot">
+        <p class="sees-text">Glide gets the buttons, menus and fields in the front window as text, and clicks them directly. It sends a screenshot only when that list isn’t enough.</p>
+        <dl class="sees-stats"><div><dt>One step, as text</dt><dd>1 KB</dd></div><div><dt>With a screenshot</dt><dd>23 KB</dd></div></dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="tiles" aria-label="Highlights">
+    <article class="tile tile-wide tile-act" id="act" data-reveal>
+      <div class="tile-text">
+        <h2>Act.</h2>
+        <p>One request, four actions, one answer from the model. Glide plans the steps together, so it keeps pace with&nbsp;you.</p>
+        <ol class="steps" id="steps">
+          <li><button type="button" data-at="3.98">Click “align center”</button></li>
+          <li><button type="button" data-at="4.66">Type “Hello from Glide”</button></li>
+          <li><button type="button" data-at="5.02">Press ⌘A</button></li>
+          <li><button type="button" data-at="5.28">Click “bold”</button></li>
+        </ol>
+      </div>
+      <div class="act-view"><video id="act-run" poster="images/run.jpg" width="1424" height="800" muted playsinline preload="none" aria-label="The same run, close up: Glide’s cursor in the TextEdit toolbar." tabindex="-1"></video></div>
+    </article>
+
+    <article class="tile" id="explain" data-reveal>
+      <h2>Draw on your screen.</h2>
+      <p>Rings, arrows and labels appear right over your apps. Your clicks pass straight through them.</p>
+      <img class="tile-img tile-img-r" src="images/draw.jpg" width="500" height="530" alt="Glide’s cyan ring around the brightness slider in System Settings, with Brightness and Night Shift labels and an arrow, drawn over the window." loading="lazy">
+    </article>
+
+    <article class="tile" data-reveal style="--d:.1s">
+      <h2>Explain in 3D.</h2>
+      <p>Ask how something works and get a model you can turn. Try it on this one.</p>
+      <div class="cube-card">
+        <p class="cube-title" aria-hidden="true">CPU Cache Layers (L1, L2, L3)</p>
+        <div class="cube" id="cube" role="slider" tabindex="0" aria-label="3D model of CPU cache layers: L1 on top, then L2, then L3. Use the arrow keys to turn it." aria-valuemin="0" aria-valuemax="359" aria-valuenow="35">
+          <div class="cube-scene"><div class="slab" style="--c:#ff453a;--w:84px;--h:34px;--y:-74px"><i></i><i></i><i></i><i></i><i></i><span>L1 (fastest, smallest)</span></div><div class="slab" style="--c:#ffb340;--w:138px;--h:34px;--y:-14px"><i></i><i></i><i></i><i></i><i></i><span>L2</span></div><div class="slab" style="--c:#2f8bff;--w:204px;--h:40px;--y:52px"><i></i><i></i><i></i><i></i><i></i><span>L3 (shared, largest)</span></div></div>
+        </div>
+        <p class="cube-hint" aria-hidden="true">Drag to turn</p>
+      </div>
+    </article>
+
+    <article class="tile" id="instant" data-reveal>
+      <h2>Instant.</h2>
+      <p>One-step commands skip the model. No wait, no tokens.</p>
+      <ul class="cmds" aria-label="Commands that run without a model">
+        <li>Open Safari</li><li>Switch to Notes</li><li>Open github.com</li><li>Next track</li><li>Volume down</li><li>Take a screenshot</li>
+      </ul>
+    </article>
+
+    <article class="tile" id="voice" data-reveal style="--d:.1s">
+      <h2>Talk. It listens.</h2>
+      <p>Hold the keys and speak. Let go to send. Glide answers out loud, and remembers what you ask it to.</p>
+      <div class="keys" role="img" aria-label="The Control and Space keys"><span class="key"><b>⌃</b>control</span><span class="key key-space">space</span></div>
+      <p class="keys-note">Speech is recognised on your Mac when the language supports it.</p>
+    </article>
   </section>
 
   <section class="models" id="models" aria-labelledby="models-title">
@@ -110,34 +186,7 @@
       </div>
     </div>
     <p class="byok" data-reveal><b><span aria-hidden="true">byok</span><span class="vh">BYOK</span></b><span class="byok-tag">your key. your model. no middleman.</span></p>
-  </section>
-
-  <section class="tiles" aria-label="Highlights">
-    <article class="tile tile-wide" id="act" data-reveal>
-      <h2>Act.</h2>
-      <p>Open an app, click a field, type into it, in one move. Glide chains steps so the work keeps pace with you.</p>
-      <img class="tile-img" src="images/panel.png" width="720" height="235" alt="The Glide panel: a field that says Ask Glide to do anything, a microphone button, and Glide’s reply to the last request." loading="lazy">
-    </article>
-
-    <article class="tile" id="explain" data-reveal>
-      <h2>Draw on your screen.</h2>
-      <p>Rings, arrows and labels appear right over your apps. Your clicks pass straight through them.</p>
-      <img class="tile-img tile-img-r" src="images/draw.jpg" width="500" height="530" alt="Glide’s cyan ring around the brightness slider in System Settings, with Brightness and Night Shift labels and an arrow, drawn over the window." loading="lazy">
-    </article>
-
-    <article class="tile" data-reveal style="--d:.1s">
-      <h2>Explain in 3D.</h2>
-      <p>Ask how something works and get a card you can turn in your hands.</p>
-      <img class="tile-img" src="images/explain.png" width="440" height="440" alt="A Glide 3D card titled CPU Cache Layers, showing L1, L2 and L3 caches as stacked blocks you can drag to rotate." loading="lazy">
-    </article>
-
-    <article class="tile tile-wide tile-shot" id="voice" data-reveal>
-      <div class="tile-text">
-        <h2>Talk. It listens.</h2>
-        <p>Hold <kbd>⌃</kbd> <kbd>Space</kbd> and speak. Speech is recognised on your Mac, Glide answers out loud, and it remembers what you ask it to.</p>
-      </div>
-      <div class="crop" role="img" aria-label="Glide Voice settings: speech recognition on this Mac, speak replies, hold Control-Space to talk." style="--x:210;--y:211;--w:600;--h:185"></div>
-    </article>
+    <p class="models-how" data-reveal>Continue with ChatGPT or OpenRouter, paste an API key, or point Glide at a model on your Mac. <a href="docs.html#providers">See every provider</a></p>
   </section>
 
   <section class="langs" id="languages" aria-labelledby="langs-title">
@@ -152,12 +201,20 @@
     <h2 class="headline" data-reveal>You stay in&nbsp;control.</h2>
     <p class="shields" data-reveal><img src="images/badges/telemetry.svg" width="100" height="20" alt="Telemetry: none"><img src="images/badges/keys.svg" width="94" height="20" alt="Keys: stored in the Keychain"></p>
     <div class="privacy-grid" data-reveal>
-      <div class="crop" role="img" aria-label="Glide Safety settings: review before sending, posting, buying or deleting." style="--x:210;--y:44;--w:600;--h:150"></div>
+      <div class="ask" id="ask">
+        <p class="ask-req">Order more coffee filters</p>
+        <div class="ask-row">
+          <img src="images/hand.png" alt="" width="22" height="22">
+          <p>Clicking. “Place Order” may buy something or delete data. Allow this?</p>
+          <div class="ask-btns"><button type="button" data-ask="Stopped. Nothing was ordered.">Cancel</button><button type="button" class="ask-allow" data-ask="Allowed. Only then does Glide click.">Allow</button></div>
+        </div>
+        <p class="ask-state" role="status">Waiting for your review</p>
+      </div>
       <ul class="points">
-        <li><h3>It asks first.</h3><p>Before Glide sends, posts, buys or deletes anything, it stops and waits for your yes.</p></li>
+        <li><h3>It asks first.</h3><p>Before Glide sends, posts, buys or deletes anything, it stops and waits for your yes. Commands such as <code>sudo</code> always need one.</p></li>
         <li><h3>You take over instantly.</h3><p>Move the mouse or start typing and Glide pauses. Press Esc twice to stop.</p></li>
-        <li><h3>It only looks when asked.</h3><p>The screen is captured while a task you started is running. Never in the background.</p></li>
-        <li><h3>Your key stays yours.</h3><p>Keys live in the Keychain and go straight to the provider you choose. Or run a local model through Ollama, with no key at all.</p></li>
+        <li><h3>It only looks when asked.</h3><p>Glide reads the screen while a task you started is running. Never in the background, and the screenshots it sends are never saved to disk.</p></li>
+        <li><h3>There’s no Glide server.</h3><p>Your key or sign-in lives in the Keychain, and requests go straight to the provider you choose. With a model on your Mac, they never leave it.</p></li>
       </ul>
     </div>
   </section>
@@ -171,11 +228,11 @@
       </li>
       <li>
         <h3><button class="q" aria-expanded="false" aria-controls="a2" id="q2"><span>Which AI models can I use?</span><i aria-hidden="true"></i></button></h3>
-        <div class="a" id="a2" role="region" aria-labelledby="q2"><div><p>Bring a key from OpenRouter, Anthropic, OpenAI, Google Gemini, NVIDIA NIM, Groq, xAI, Mistral or Together AI. Or point Glide at a local server such as Ollama or LM Studio. Local models need no key.</p></div></div>
+        <div class="a" id="a2" role="region" aria-labelledby="q2"><div><p>Sign in with ChatGPT to use your plan (preview), or with OpenRouter. Or paste a key from Anthropic, OpenAI, Google Gemini, NVIDIA NIM, Groq, xAI, Mistral or Together AI. You can also point Glide at a server on your Mac, such as Ollama or LM Studio, with no key.</p></div></div>
       </li>
       <li>
         <h3><button class="q" aria-expanded="false" aria-controls="a3" id="q3"><span>Where do my keys and screenshots go?</span><i aria-hidden="true"></i></button></h3>
-        <div class="a" id="a3" role="region" aria-labelledby="q3"><div><p>Your key is stored in the macOS Keychain. While a task runs, screenshots go directly from your Mac to the provider you picked. With a local model, nothing leaves your Mac. Your history and the facts Glide remembers stay on your Mac.</p></div></div>
+        <div class="a" id="a3" role="region" aria-labelledby="q3"><div><p>Your key is stored in the macOS Keychain. While a task runs, your request, the text of the front window’s controls and any screenshot go directly from your Mac to the provider you picked, along with facts you asked Glide to remember. With a local model, they stay on your Mac.</p></div></div>
       </li>
       <li>
         <h3><button class="q" aria-expanded="false" aria-controls="a4" id="q4"><span>What permissions does Glide need?</span><i aria-hidden="true"></i></button></h3>
@@ -183,11 +240,19 @@
       </li>
       <li>
         <h3><button class="q" aria-expanded="false" aria-controls="a5" id="q5"><span>Why does macOS say it can’t verify the developer?</span><i aria-hidden="true"></i></button></h3>
-        <div class="a" id="a5" role="region" aria-labelledby="q5"><div><p>Current builds are not yet notarized by Apple. To open Glide the first time, Control-click it in Applications and choose Open, or go to System Settings &gt; Privacy &amp; Security and click Open Anyway.</p></div></div>
+        <div class="a" id="a5" role="region" aria-labelledby="q5"><div><p>Current builds are not yet notarized by Apple. To open Glide the first time, go to System Settings &gt; Privacy &amp; Security and click Open Anyway. If you install with Homebrew, Glide opens without this step.</p></div></div>
       </li>
       <li>
         <h3><button class="q" aria-expanded="false" aria-controls="a6" id="q6"><span>How do I stop Glide in the middle of a task?</span><i aria-hidden="true"></i></button></h3>
         <div class="a" id="a6" role="region" aria-labelledby="q6"><div><p>Press Esc twice. Moving the mouse or typing pauses it straight away.</p></div></div>
+      </li>
+      <li>
+        <h3><button class="q" aria-expanded="false" aria-controls="a7" id="q7"><span>How much does Glide cost?</span><i aria-hidden="true"></i></button></h3>
+        <div class="a" id="a7" role="region" aria-labelledby="q7"><div><p>Glide is free and open source. The AI provider you connect bills you for what you use, or counts it toward your plan. A model on your Mac costs nothing to run.</p></div></div>
+      </li>
+      <li>
+        <h3><button class="q" aria-expanded="false" aria-controls="a8" id="q8"><span>How do updates work?</span><i aria-hidden="true"></i></button></h3>
+        <div class="a" id="a8" role="region" aria-labelledby="q8"><div><p>Glide checks for a new version every 2 hours and shows what changed. Click Install Update, and it downloads, verifies, installs and reopens. You can turn automatic checks off in Settings &gt; About.</p></div></div>
       </li>
     </ul>
   </section>
@@ -200,19 +265,19 @@
       <img class="foot-icon" src="images/icon.png" width="72" height="72" alt="" loading="lazy">
       <div class="foot-cta-text">
         <h2 id="foot-title">Get Glide.</h2>
-        <p>Bring your own key, or run a model right on your Mac.</p>
+        <p>Free and open source. Use your ChatGPT plan, your own key, or a model on your Mac.</p>
       </div>
       <a class="btn foot-btn" href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a>
     </div>
 
     <nav class="foot-cols" aria-label="Footer">
-      <div><h3>Glide</h3><ul><li><a href="#overview">Overview</a></li><li><a href="#act">Act</a></li><li><a href="#explain">Draw and explain</a></li><li><a href="#voice">Voice</a></li><li><a href="#languages">Languages</a></li></ul></div>
+      <div><h3>Glide</h3><ul><li><a href="#overview">Overview</a></li><li><a href="#sees">How it sees</a></li><li><a href="#act">Act</a></li><li><a href="#explain">Draw and explain</a></li><li><a href="#voice">Voice</a></li><li><a href="#languages">Languages</a></li></ul></div>
       <div><h3>Trust</h3><ul><li><a href="#privacy">Privacy</a></li><li><a href="support.html#permissions">Permissions</a></li><li><a href="#faq">Your keys</a></li></ul></div>
       <div><h3>Resources</h3><ul><li><a href="changelog.html">Changelog</a></li><li><a href="docs.html">Documentation</a></li><li><a href="https://github.com/heyglide/glide">GitHub</a></li><li><a href="#faq">FAQ</a></li></ul></div>
       <div><h3>Support</h3><ul><li><a href="support.html">Get help</a></li><li><a href="support.html#bug">Report a bug</a></li><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></div>
     </nav>
 
-    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screenshots are sent only while a task you started is running, and only to the provider you picked. Glide 0.2 requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
+    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screen contents are sent only while a task you started is running, and only to the provider you picked. Glide requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
 
     <div class="foot-bar">
       <a class="foot-brand" href="#top"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg><span>Glide</span></a>

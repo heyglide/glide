@@ -79,8 +79,8 @@ document.addEventListener('keydown', e => {
 });
 gnav.addEventListener('click', e => { if (e.target.closest('.fly a')) flyClose(); });
 
-// The bar goes dark while it sits over a black section (Languages, the footer).
-const darkZones = document.querySelectorAll('.langs, .footer');
+// The bar goes dark while it sits over a black section (How it sees, Languages, the footer).
+const darkZones = document.querySelectorAll('.sees, .langs, .footer');
 let darkTick = false;
 function navTone() {
   darkTick = false;
@@ -120,7 +120,7 @@ const mark = document.querySelector('.foot-mark');
 new IntersectionObserver(([e], o) => { if (e.isIntersecting) { mark.classList.add('in'); o.disconnect(); } }).observe(mark);
 
 
-// Home page only: the MacBook zoom, the lit statement and the hellos.
+// Home page only.
 if (document.getElementById('mbp')) {
 // Hero MacBook: settle the entrance, then let scroll drive the zoom.
 const mbp = document.getElementById('mbp');
@@ -141,6 +141,7 @@ const words = document.querySelector('[data-words]');
 });
 const wordEls = [...words.querySelectorAll('.w')];
 
+const sees = document.getElementById('sees'), seesStage = sees.querySelector('.sees-stage');
 let ticking = false;
 function onScroll() {
   ticking = false;
@@ -154,10 +155,15 @@ function onScroll() {
   const q = still.matches ? 1 : Math.min(1, Math.max(0, (vh * .85 - r.top) / (r.height + vh * .5)));
   const lit = Math.round(q * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle('lit', i < lit));
+  // Take the window apart over the middle of the pinned stretch. Unpinned (reduced motion, short window) it stays apart.
+  const s = sees.getBoundingClientRect(), run = s.height - vh;
+  if (getComputedStyle(seesStage).position === 'sticky') {
+    const t = Math.min(1, Math.max(0, (-s.top / run - .06) / .62));
+    sees.style.setProperty('--p', (t * t * (3 - 2 * t)).toFixed(4));
+  } else sees.style.removeProperty('--p');
 }
 addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
 addEventListener('resize', onScroll);
-onScroll();
 
 // Languages: cycle the hellos while the section is on screen. Names pick one directly.
 const hellos = [...document.querySelectorAll('.hello')];
@@ -180,4 +186,74 @@ function show(n) {
 function play() { clearInterval(timer); if (visible) timer = setInterval(() => show((cur + 1) % hellos.length), still.matches ? 3400 : 2600); }
 names.forEach((b, i) => b.addEventListener('click', () => { show(i); play(); }));
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; play(); }).observe(document.querySelector('.hello-stage'));
+
+// Hero recording: plays while on screen, unless paused by hand or motion is reduced.
+const run = document.getElementById('run'), runBtn = document.getElementById('runBtn');
+let wanted = !still.matches;
+const runSync = () => { runBtn.classList.toggle('playing', !run.paused); runBtn.setAttribute('aria-label', run.paused ? 'Play the recording' : 'Pause the recording'); };
+run.addEventListener('play', runSync); run.addEventListener('pause', runSync);
+const start = v => v.play().catch(() => {}); // the browser may refuse (Low Power Mode); the poster and button stay
+runBtn.addEventListener('click', () => { wanted = run.paused; wanted ? start(run) : run.pause(); });
+new IntersectionObserver(([e]) => { e.isIntersecting && wanted ? start(run) : run.pause(); }, { threshold: .25 }).observe(run);
+
+// Act: the same recording from the first click to the last, at half speed. A step jumps to its moment.
+const act = document.getElementById('act-run'), steps = [...document.querySelectorAll('#steps button')];
+const ACT_END = 5.75;
+let from = +steps[0].dataset.at;
+const markStep = t => steps.forEach((b, i) => {
+  const on = t >= +b.dataset.at && (i === steps.length - 1 || t < +steps[i + 1].dataset.at);
+  on ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
+});
+function actPlay(t) {
+  from = t; markStep(t);
+  if (!act.src) { act.src = run.getAttribute('src'); act.preload = 'auto'; }
+  const go = () => { act.currentTime = from; act.playbackRate = .5; still.matches ? act.pause() : start(act); };
+  act.readyState ? go() : act.addEventListener('loadedmetadata', go, { once: true });
+}
+act.addEventListener('timeupdate', () => {
+  if (act.seeking || act.paused) return;
+  markStep(act.currentTime);
+  if (act.currentTime >= ACT_END) act.pause();
+});
+steps.forEach(b => b.addEventListener('click', () => actPlay(+b.dataset.at)));
+new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); actPlay(from); } }, { threshold: .5 }).observe(act);
+
+// Explain: turn the model by dragging or with the arrow keys. A flick keeps its speed and slows down.
+const cube = document.getElementById('cube');
+let rx = -24, ry = 35, vx = 0, last = null, spin = 0;
+function turn() {
+  rx = Math.max(-80, Math.min(10, rx));
+  cube.style.setProperty('--rx', rx + 'deg'); cube.style.setProperty('--ry', ry + 'deg');
+  cube.setAttribute('aria-valuenow', Math.round(((ry % 360) + 360) % 360) % 360);
+}
+cube.addEventListener('pointerdown', e => { cancelAnimationFrame(spin); cube.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY, t: e.timeStamp }; vx = 0; });
+cube.addEventListener('pointermove', e => {
+  if (!last) return;
+  const dx = e.clientX - last.x, dt = Math.max(1, e.timeStamp - last.t);
+  ry += dx * .5; if (e.pointerType === 'mouse') rx -= (e.clientY - last.y) * .4;
+  vx = .7 * (dx * .5 / dt) + .3 * vx;
+  last = { x: e.clientX, y: e.clientY, t: e.timeStamp }; turn();
+});
+const drop = e => {
+  if (!last) return;
+  const idle = e.timeStamp - last.t > 80; last = null;
+  if (idle || still.matches) return;
+  let then = performance.now();
+  spin = requestAnimationFrame(function glide(now) {
+    const dt = now - then; then = now;
+    ry += vx * dt; vx *= .996 ** dt; turn();
+    if (Math.abs(vx) > .004) spin = requestAnimationFrame(glide);
+  });
+};
+cube.addEventListener('pointerup', drop); cube.addEventListener('pointercancel', drop);
+cube.addEventListener('keydown', e => {
+  const d = { ArrowLeft: [0, -15], ArrowRight: [0, 15], ArrowUp: [-10, 0], ArrowDown: [10, 0] }[e.key];
+  if (!d) return;
+  e.preventDefault(); cancelAnimationFrame(spin); rx += d[0]; ry += d[1]; turn();
+});
+
+// Privacy: the prompt answers.
+document.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { document.querySelector('.ask-state').textContent = b.dataset.ask; }));
+
+onScroll();
 }

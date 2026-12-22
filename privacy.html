@@ -19,7 +19,7 @@
       <svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg>
     </a>
     <ul class="gnav-list" id="gnavList">
-      <li class="has-fly"><a href="index.html#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="index.html#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="index.html#models">AI providers</a></li><li><a href="index.html#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
+      <li class="has-fly"><a href="index.html#overview">Overview</a><div class="fly" id="fly-overview"><div class="fly-inner"><div class="fly-col fly-main"><h2>Explore Glide</h2><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#sees">How it sees</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div><div class="fly-col"><h2>Get Glide</h2><ul><li><a href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a></li><li><a href="index.html#faq">Which Macs it runs on</a></li><li><a href="changelog.html">What’s new</a></li></ul></div><div class="fly-col"><h2>Works with</h2><ul><li><a href="index.html#models">AI providers</a></li><li><a href="index.html#models">Bring your own key</a></li><li><a href="support.html#providers">Run a model on your Mac</a></li></ul></div></div></div></li>
       <li><a href="index.html#act">Act</a></li>
       <li><a href="index.html#explain">Explain</a></li>
       <li><a href="index.html#voice">Voice</a></li>
@@ -47,30 +47,38 @@
 <header class="doc-head">
   <p class="doc-eyebrow">Legal</p>
   <h1>Privacy Policy</h1>
-  <p class="doc-meta">Updated December 20, 2026</p>
+  <p class="doc-meta">Updated December 22, 2026</p>
 </header>
 <article class="doc">
   <p class="doc-lede">Glide is built so that your screen, your keys and your data stay under your control. This policy explains what the Glide app and this website handle, and where it goes.</p>
   <section>
     <h2>The short version</h2>
     <ul>
-      <li>Glide has no account and no sign-in.</li>
+      <li>There is no Glide account. If you sign in with ChatGPT or OpenRouter, you sign in to that provider, not to us.</li>
       <li>Glide does not collect analytics, telemetry or crash reports, and we do not receive your screenshots, tasks or keys.</li>
-      <li>Screenshots and tasks go only to the AI provider you choose.</li>
+      <li>Your tasks and what Glide reads on screen go only to the AI provider you choose.</li>
     </ul>
   </section>
   <section>
     <h2>What the app sends, and to whom</h2>
-    <p>While a task you started is running, Glide takes screenshots of your screen and sends them, with the text of your task, to the AI provider you selected in Settings. Glide’s own windows are left out of every screenshot. Screenshots are kept in memory and are never written to disk.</p>
-    <p>What the provider does with that data is governed by the provider’s own privacy policy and terms. If you choose Custom and point Glide at a server on your Mac, the data does not leave your Mac.</p>
+    <p>While a task you started is running, Glide sends the AI provider you selected:</p>
+    <ul>
+      <li>the text of your task, short text summaries of earlier tasks in the session, and facts you asked Glide to remember;</li>
+      <li>the name of the app and window in front, and the role, label and position of its buttons, menus and fields;</li>
+      <li>a screenshot, when that text isn’t enough or the model asks to look.</li>
+    </ul>
+    <p>Glide’s own windows are left out of every screenshot. Glide keeps the screenshots it takes to run a task in memory and never writes them to disk.</p>
+    <p>Glide also contacts GitHub every 2 hours to check for updates. GitHub receives the app version and your IP address, and nothing about you or your tasks. You can turn this off in Settings → About.</p>
+    <p>What the provider does with that data is governed by the provider’s own privacy policy and terms. If you choose Custom and point Glide at a server on your Mac, your tasks and screen contents do not leave your Mac.</p>
   </section>
   <section>
     <h2>What stays on your Mac</h2>
     <ul>
-      <li><strong>API keys</strong> are stored in your login Keychain.</li>
-      <li><strong>Settings</strong> and <strong>usage counts</strong> (tokens and time per provider) are stored in <code>~/Library/Application Support/Glide</code>.</li>
+      <li><strong>API keys and sign-ins</strong> are stored in your login Keychain. Signing out of ChatGPT also revokes the session at OpenAI.</li>
+      <li><strong>Settings</strong> and <strong>usage counts</strong> (tokens and time per provider) are stored in <code>~/Library/Application Support/Glide</code>, along with the <strong>facts</strong> you asked Glide to remember.</li>
+      <li><strong>Logs</strong> in <code>~/Library/Logs/Glide</code> record timings and errors, never screenshots, requests or keys.</li>
     </ul>
-    <p>Deleting Glide and that folder, and removing its Keychain items, removes this data.</p>
+    <p>Deleting Glide and those folders, and removing its Keychain items, removes this data.</p>
   </section>
   <section>
     <h2>Voice</h2>
@@ -78,11 +86,11 @@
   </section>
   <section>
     <h2>Permissions</h2>
-    <p>Glide asks macOS for Screen Recording and Accessibility so it can see the screen and act on it, and optionally for Microphone and Speech Recognition for voice. You can revoke any of them at any time in System Settings → Privacy &amp; Security.</p>
+    <p>Glide asks macOS for Screen Recording and Accessibility so it can read the screen and act on it, and optionally for Microphone and Speech Recognition for voice. You can revoke any of them at any time in System Settings → Privacy &amp; Security.</p>
   </section>
   <section>
     <h2>This website</h2>
-    <p>This website uses no cookies, analytics or trackers. Like any website, the service that hosts it may keep standard server logs, such as IP addresses and the pages requested.</p>
+    <p>This website uses no cookies, analytics or trackers. Like any website, the service that hosts it may keep standard server logs, such as IP addresses and the pages requested. To link to the newest version, the site asks GitHub which release is the latest, so GitHub sees your IP address.</p>
   </section>
   <section>
     <h2>Children</h2>
@@ -105,19 +113,19 @@
       <img class="foot-icon" src="images/icon.png" width="72" height="72" alt="" loading="lazy">
       <div class="foot-cta-text">
         <h2 id="foot-title">Get Glide.</h2>
-        <p>Bring your own key, or run a model right on your Mac.</p>
+        <p>Free and open source. Use your ChatGPT plan, your own key, or a model on your Mac.</p>
       </div>
       <a class="btn foot-btn" href="https://github.com/heyglide/glide/releases/download/v0.3.0/Glide-0.3.0-arm64.dmg">Download for Mac</a>
     </div>
 
     <nav class="foot-cols" aria-label="Footer">
-      <div><h3>Glide</h3><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div>
+      <div><h3>Glide</h3><ul><li><a href="index.html#overview">Overview</a></li><li><a href="index.html#sees">How it sees</a></li><li><a href="index.html#act">Act</a></li><li><a href="index.html#explain">Draw and explain</a></li><li><a href="index.html#voice">Voice</a></li><li><a href="index.html#languages">Languages</a></li></ul></div>
       <div><h3>Trust</h3><ul><li><a href="index.html#privacy">Privacy</a></li><li><a href="support.html#permissions">Permissions</a></li><li><a href="index.html#faq">Your keys</a></li></ul></div>
       <div><h3>Resources</h3><ul><li><a href="changelog.html">Changelog</a></li><li><a href="docs.html">Documentation</a></li><li><a href="https://github.com/heyglide/glide">GitHub</a></li><li><a href="index.html#faq">FAQ</a></li></ul></div>
       <div><h3>Support</h3><ul><li><a href="support.html">Get help</a></li><li><a href="support.html#bug">Report a bug</a></li><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></div>
     </nav>
 
-    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screenshots are sent only while a task you started is running, and only to the provider you picked. Glide 0.2 requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
+    <p class="foot-fine">Glide works with the AI providers you choose; their terms and pricing apply. Screen contents are sent only while a task you started is running, and only to the provider you picked. Glide requires a Mac with Apple Silicon and macOS 26 or later. Glide is open source under the MIT License.</p>
 
     <div class="foot-bar">
       <a class="foot-brand" href="#top"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill-rule="evenodd" d="M128 20C199 20 236 57 236 128S199 236 128 236 20 199 20 128 57 20 128 20ZM76.8 84.9Q75 73 86 77.8L166.9 112.6Q177 117 166.3 119.5L130.8 127.7Q125 129 121.6 134L97.2 169.9Q91 179 89.4 168.1Z"/></svg><span>Glide</span></a>
