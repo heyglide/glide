@@ -455,15 +455,18 @@ struct UsageSection: View {
 }
 
 struct AboutPane: View {
+    @Bindable private var updater = Updater.shared
     var body: some View {
         Form {
             Section {
                 VStack(spacing: 10) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
                     Text("Glide").font(.title.weight(.semibold))
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2")").foregroundStyle(.secondary)
+                    Text("Version \(Updater.version)").foregroundStyle(.secondary)
+                    Button("Check for Updates…") { updater.check() }.buttonStyle(.glass)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
+                if updater.isAvailable { Toggle("Check for updates automatically", isOn: $updater.checksAutomatically) }
             }
             Section("Privacy") {
                 LabeledContent("Screenshots") { Text("Sent only to the provider you choose, never saved").foregroundStyle(.secondary) }

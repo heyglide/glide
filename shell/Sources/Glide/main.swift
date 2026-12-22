@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         OverlayController.shared.show()
 
         if model.settings.onboarded { PanelController.shared.show() } else { SettingsController.shared.show() }
+        Updater.shared.start()
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
@@ -60,15 +61,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "New Session", action: #selector(newSession), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(checkForUpdatesItem())
         menu.addItem(withTitle: "Quit Glide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+    }
+
+    private func checkForUpdatesItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Check for Updates…", action: #selector(Updater.check), keyEquivalent: "")
+        item.target = Updater.shared
+        return item
     }
 
     private func mainMenu() -> NSMenu {
         let main = NSMenu()
         let app = NSMenu()
         app.addItem(withTitle: "About Glide", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(checkForUpdatesItem())
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         app.addItem(.separator())

@@ -52,7 +52,7 @@ jobs:
         run: |
           test -x build/Glide.app/Contents/MacOS/Glide
           plutil -lint build/Glide.app/Contents/Info.plist
-          codesign --verify --deep build/Glide.app
+          codesign --verify --deep --strict build/Glide.app
 
   lint:
     name: Scripts and workflows

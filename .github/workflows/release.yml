@@ -33,6 +33,14 @@ jobs:
             echo "::error::Tag $TAG does not match CFBundleShortVersionString $version in shell/Info.plist"
             exit 1
           fi
+      - name: Check update signing is set up
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ] || grep -q REPLACE_WITH_PUBLIC_KEY shell/Info.plist; then
+            echo "::error::Set the SPARKLE_PRIVATE_KEY secret and SUPublicEDKey: see 'In-app updates' in docs/releasing.md"
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -56,37 +64,40 @@ jobs:
           cargo test --locked
       - name: Build
         run: ./build.sh release
-      - name: Sign (ad hoc)
-        run: |
-          codesign --force --deep --sign - build/Glide.app
-          codesign --verify --deep --strict --verbose=2 build/Glide.app
+      # build.sh signs ad hoc, from the inside out: signing again with --deep would break Sparkle's helpers.
+      - name: Verify signature
+        run: codesign --verify --deep --strict --verbose=2 build/Glide.app
       - name: Package
         id: package
         run: |
           version=${TAG#v}
           ./scripts/package.sh "Glide-$version-arm64"
-          hdiutil create \
-            -volname "Glide" \
-            -srcfolder build/Glide.app \
-            -ov -format UDZO \
-            "dist/Glide-$version-arm64.dmg"
+          ./scripts/dmg.sh "Glide-$version-arm64"
           {
             echo "version=$version"
             echo "sha256=$(cut -d' ' -f1 "dist/Glide-$version-arm64.zip.sha256")"
             case "$TAG" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac
           } >> "$GITHUB_OUTPUT"
+      # Installed copies read releases/latest/download/appcast.xml. GitHub never serves a prerelease there.
+      - name: Update feed
+        if: steps.package.outputs.prerelease == 'false'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: ./scripts/appcast.sh "${TAG#v}"
       - name: Release notes
         run: ./scripts/release-notes.sh "${TAG#v}" > dist/NOTES.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          flags=()
+          files=(dist/*.zip dist/*.sha256 dist/*.dmg)
+          case "$TAG" in *-*) flags+=(--prerelease) ;; *) files+=(dist/appcast.xml) ;; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.dmg --clobber
+            # The feed's signature covers this exact zip, so replace the files together.
+            gh release upload "$TAG" "${files[@]}" --clobber
           else
-            flags=()
-            case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-            gh release create "$TAG" dist/*.zip dist/*.sha256 dist/*.dmg \
+            gh release create "$TAG" "${files[@]}" \
               --title "Glide ${TAG#v}" \
               --notes-file dist/NOTES.md \
               --verify-tag "${flags[@]}"

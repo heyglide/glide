@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 CONFIG=${1:-release}
 
+# Match the app's deployment target so the linker doesn't warn about newer objects.
+export MACOSX_DEPLOYMENT_TARGET=26.0
 (cd core && cargo build --release)
 (cd shell && swift build -c "$CONFIG")
 
@@ -25,5 +27,12 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Glide.icns"
 
-codesign --force --deep --sign - "$APP"
+# Sparkle, without the XPC services only sandboxed apps need. Sign from the inside out: --deep would drop entitlements.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$APP/Contents/Frameworks"
+ditto "shell/.build/$CONFIG/Sparkle.framework" "$SPARKLE"
+rm -rf "$SPARKLE/XPCServices" "$SPARKLE/Versions/B/XPCServices"
+for item in "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE" "$APP"; do
+  codesign --force --sign - "$item"
+done
 echo "Built $APP"

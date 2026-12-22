@@ -11,4 +11,4 @@ if [ -z "${notes//[[:space:]]/}" ]; then
   echo "No CHANGELOG.md entry for $version." >&2
   exit 1
 fi
-printf '%s\n\n---\n\nUnsigned build: on first launch, right-click Glide.app and choose **Open**. See [Installing](docs/installing.md).\n' "$notes"
+printf '%s\n\n---\n\nNew here? Open the **.dmg** and drag Glide into Applications. Glide is not notarized, so if macOS blocks the first launch, open **System Settings → Privacy & Security** and click **Open Anyway**. See [Installing](https://github.com/heyglide/glide/blob/main/docs/installing.md).\n' "$notes"
