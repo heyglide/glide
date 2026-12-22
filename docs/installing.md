@@ -15,19 +15,14 @@ The cask lives in [heyglide/homebrew-tap](https://github.com/heyglide/homebrew-t
 
 ## Stable releases
 
-1. Download `Glide-<version>-arm64.zip` from the [latest release](https://github.com/heyglide/glide/releases/latest).
-2. Optionally check the download against the published checksum:
-   ```bash
-   shasum -a 256 -c Glide-<version>-arm64.zip.sha256
-   ```
-3. Unzip the file and move **Glide.app** to `/Applications`.
+1. Download `Glide-<version>-arm64.dmg` from the [latest release](https://github.com/heyglide/glide/releases/latest).
+2. Open it and drag **Glide** into **Applications**.
+
+The same app is available as `Glide-<version>-arm64.zip`, with a checksum: `shasum -a 256 -c Glide-<version>-arm64.zip.sha256`.
 
 ### Gatekeeper
 
-Release builds are signed ad hoc and are not yet notarized, so macOS blocks the first launch. To open Glide anyway, either:
-
-- Control-click **Glide.app**, choose **Open**, then click **Open** again; or
-- open **System Settings → Privacy & Security** and click **Open Anyway** next to the Glide message.
+Release builds are signed ad hoc and are not yet notarized, so macOS blocks the first launch. To open Glide anyway, open **System Settings → Privacy & Security** and click **Open Anyway** next to the Glide message.
 
 To clear the quarantine flag from the command line instead:
 
@@ -35,13 +30,19 @@ To clear the quarantine flag from the command line instead:
 xattr -dr com.apple.quarantine /Applications/Glide.app
 ```
 
+## Updates
+
+Glide checks for a new version every 2 hours and shows what changed. **Install Update** downloads it, checks its signature, replaces the app and reopens it. **Later** asks again at the next check, and **Skip This Version** waits for the one after. To check now, choose **Check for Updates…** in the menu bar menu or in **Settings → About**, where you can also turn automatic checks off.
+
+Glide must be in `/Applications` (or another folder you can write to), not opened from the disk image. Versions up to 0.2.0 have no updater: install the next version by hand once.
+
 ## Nightly builds
 
 The [nightly prerelease](https://github.com/heyglide/glide/releases/tag/nightly) is rebuilt every day from `main` whenever there are new commits. Nightlies are untested and may break. Do not use them for important work.
 
 ## Permissions
 
-The onboarding screen walks you through each permission. You can change them later in **System Settings → Privacy & Security**.
+Setup asks for Accessibility and Screen Recording. Glide asks for the other two the first time you use voice. You can change them later in **System Settings → Privacy & Security**.
 
 | Permission | Required | Why |
 |---|---|---|

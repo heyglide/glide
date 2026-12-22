@@ -1,6 +1,13 @@
 # AI providers
 
-Glide uses your own account with an AI provider. Choose one in **Settings → AI Providers** and paste a key. The key is stored in your login Keychain, and only a masked hint is shown in the UI.
+Glide uses your own account with an AI provider. Connect one during setup or in **Settings → AI**:
+
+- **ChatGPT**: sign in with the browser and use your ChatGPT plan. This is OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) for open-source apps, currently a preview. Requests count toward your plan; review or limit them in [ChatGPT settings](https://chatgpt.com/settings/usage).
+- **Claude**: paste an API key from the Claude Console. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) other apps to use a Claude subscription, so Pro and Max plans can't be connected.
+- **OpenRouter**: sign in with the browser, or paste a key. Includes Claude, GPT and many other models.
+- **Everything else**: paste a key.
+
+Keys and sign-ins are stored in your login Keychain. The UI shows only a masked hint, or your ChatGPT account's email.
 
 Every provider needs a model that accepts images and supports tool calling.
 
@@ -8,7 +15,8 @@ Every provider needs a model that accepts images and supports tool calling.
 |---|---|---|---|
 | OpenRouter | OpenAI | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4.5` |
 | OpenAI | OpenAI | `https://api.openai.com/v1` | `gpt-4.1` |
-| Anthropic | Anthropic | `https://api.anthropic.com/v1` | `claude-sonnet-5-5` |
+| ChatGPT (plan) | OpenAI Responses | `https://api.openai.com/v1` | `gpt-6.2-sol`, or the first model your plan lists |
+| Claude | Anthropic | `https://api.anthropic.com/v1` | `claude-sonnet-5-5` |
 | Google Gemini | OpenAI | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
 | NVIDIA NIM | OpenAI | `https://integrate.api.nvidia.com/v1` | `meta/llama-4-maverick-17b-128e-instruct` |
 | Groq | OpenAI | `https://api.groq.com/openai/v1` | `meta-llama/llama-4-scout-17b-16e-instruct` |
@@ -30,6 +38,7 @@ Each provider has a **Thinking** setting: Auto, Off, Low, Medium, High or Max. G
 | Anthropic (legacy models) | `thinking.budget_tokens` |
 | OpenRouter | `reasoning.effort`, or `reasoning.enabled: false` for Off |
 | OpenAI | `reasoning_effort` |
+| ChatGPT (plan) | `reasoning.effort`; Auto uses `low` for speed |
 | NVIDIA NIM | `chat_template_kwargs.enable_thinking` |
 | Gemini | `extra_body.google.thinking_config` (`thinking_level`, or `thinking_budget` on older models) |
 

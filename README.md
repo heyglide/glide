@@ -44,7 +44,7 @@ Glide brings no AI of its own. It runs on your account with any supported provid
 ## Requirements
 
 - macOS 26 or later, Apple silicon
-- An API key for a [supported provider](docs/providers.md), or a local OpenAI-compatible server
+- A ChatGPT plan, an API key for a [supported provider](docs/providers.md), or a local OpenAI-compatible server
 
 ## Install
 
