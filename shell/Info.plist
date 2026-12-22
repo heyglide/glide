@@ -11,7 +11,7 @@
 	<key>CFBundleShortVersionString</key><string>0.3.0</string>
 	<key>CFBundleVersion</key><string>3</string>
 	<key>SUFeedURL</key><string>https://github.com/heyglide/glide/releases/latest/download/appcast.xml</string>
-	<key>SUPublicEDKey</key><string>klRWdkzF1xzVlDAGzyXUPbeXdAdsq3jP5282VouSX94=</string>
+	<key>SUPublicEDKey</key><string>59IepwUkwXEyph20ZDhNnwcuSRIja3romDfWe9OPTK8=</string>
 	<key>SUEnableAutomaticChecks</key><true/>
 	<key>SUScheduledCheckInterval</key><integer>7200</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key><true/>
