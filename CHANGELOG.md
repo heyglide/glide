@@ -32,6 +32,7 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 ### Fixed
 
+- Tasks no longer stop with HTTP 410 when Gemini is slow and an NVIDIA key is saved. The stand-in was a model NVIDIA has retired. Glide now uses the NVIDIA model from Settings, and goes back to Gemini if that fails too. NVIDIA's default model, also retired, is now `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`.
 - Setup and Settings now read permissions from one live check, so they always agree. Screen Recording is also detected when macOS keeps reporting its old state.
 - Crash (SIGTRAP) when Glide pressed a letter key, for example while playing 2048. macOS requires keyboard-layout lookups on the main thread, so all synthetic mouse and keyboard events are now posted on the main thread.
 - A panic in the core is now reported as an error instead of crashing the app or leaving a task stuck as running.

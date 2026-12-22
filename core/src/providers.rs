@@ -75,7 +75,7 @@ pub const CATALOG: &[Info] = &[
         name: "NVIDIA NIM",
         base_url: "https://integrate.api.nvidia.com/v1",
         format: "openai",
-        model: "meta/llama-4-maverick-17b-128e-instruct",
+        model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
         key_url: "https://build.nvidia.com",
         hint: "Hosted open models.",
         needs_key: true,

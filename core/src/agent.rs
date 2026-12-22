@@ -2,7 +2,7 @@
 
 use crate::ax::Ui;
 use crate::control::{self, Control};
-use crate::providers::{self, Msg, Provider, Tool, ToolCall};
+use crate::providers::{self, Msg, Provider, Reply, Tool, ToolCall};
 use crate::store::{Settings, Store};
 use crate::{fastpath, risk, vision};
 use serde::Deserialize;
@@ -607,7 +607,7 @@ impl Job {
         Ok(Provider::build(info, &o, key))
     }
 
-    /// NVIDIA NIM stands in when Gemini is rate limited or slow, if an NVIDIA key is saved or NVIDIA_API_KEY is set.
+    /// NVIDIA NIM stands in when Gemini fails or is slow, if an NVIDIA key is saved or NVIDIA_API_KEY is set.
     fn fallback(&self, p: &Provider) -> Option<Provider> {
         if p.id != "gemini" {
             return None;
@@ -615,15 +615,9 @@ impl Job {
         let key = Some(self.store.key("nvidia"))
             .filter(|k| !k.is_empty())
             .or_else(|| std::env::var("NVIDIA_API_KEY").ok().filter(|k| !k.is_empty()))?;
-        Some(Provider {
-            id: "nvidia".into(),
-            format: "openai".into(),
-            base_url: "https://integrate.api.nvidia.com/v1".into(),
-            model: "nvidia/nemotron-nano-12b-v2-vl".into(),
-            key,
-            thinking: "auto".into(),
-            fail_fast: false,
-        })
+        let info = providers::info("nvidia")?;
+        let o = self.store.get().providers.get("nvidia").cloned().unwrap_or_default();
+        Some(Provider::build(info, &o, key))
     }
 
     fn run(&mut self, task: &str) -> Flow<String> {
@@ -679,14 +673,15 @@ impl Job {
                 provider.key = self.store.credential(&provider.id).map_err(Err)?; // tokens last an hour; tasks can run longer
             }
             let t1 = Instant::now();
-            let mut reply = providers::chat(&provider, &system, &msgs, &tools, 2048);
+            let chat = |p: &Provider| providers::chat(p, &system, &msgs, &tools, 2048);
+            let mut reply = chat(&provider);
             // Never on 429: the user sees the rate limit instead of a silent retry elsewhere.
-            if (reply.is_err() || t1.elapsed() > Duration::from_secs(4))
+            if reply.is_err()
                 && providers::last_status() != 429
                 && let Some(fb) = fallback.take()
             {
                 providers::log(&format!(
-                    "[Turn {}] {} failed or slow (HTTP {}, {}ms); failing over to {} ({})",
+                    "[Turn {}] {} failed (HTTP {}, {}ms); failing over to {} ({})",
                     step + 1,
                     provider.id,
                     providers::last_status(),
@@ -694,10 +689,7 @@ impl Job {
                     fb.id,
                     fb.model
                 ));
-                provider = fb;
-                if reply.is_err() {
-                    reply = providers::chat(&provider, &system, &msgs, &tools, 2048);
-                }
+                reply = fail_over(&mut provider, fb, chat);
             }
             let api_ms = t1.elapsed().as_millis();
             let status = providers::last_status();
@@ -1006,9 +998,32 @@ impl Job {
     }
 }
 
+/// Switch to the stand-in. If it fails too, go back to the first provider, without its 4 s limit.
+fn fail_over(provider: &mut Provider, fb: Provider, chat: impl Fn(&Provider) -> Result<Reply, String>) -> Result<Reply, String> {
+    let first = std::mem::replace(provider, fb);
+    chat(provider).or_else(|e| {
+        providers::log(&format!("{} failed too ({e}); back to {}", provider.id, first.id));
+        *provider = Provider { fail_fast: false, ..first };
+        chat(provider)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_stand_in_returns_to_first_provider() {
+        let build = |id| Provider::build(providers::info(id).unwrap(), &Default::default(), String::new());
+        for stand_in_works in [true, false] {
+            let mut p = Provider { fail_fast: true, ..build("gemini") };
+            let reply = fail_over(&mut p, build("nvidia"), |p| {
+                if p.id == "nvidia" && !stand_in_works { Err("410".into()) } else { Ok(Reply::default()) }
+            });
+            assert!(reply.is_ok() && !p.fail_fast);
+            assert_eq!(p.id, if stand_in_works { "nvidia" } else { "gemini" });
+        }
+    }
     #[test]
     fn shapes_become_overlay_points() {
         let s = Shot { w: 1280.0, h: 800.0, width: 1000.0, height: 500.0, ..Default::default() };

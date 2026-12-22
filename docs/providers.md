@@ -18,7 +18,7 @@ Every provider needs a model that accepts images and supports tool calling.
 | ChatGPT (plan) | OpenAI Responses | `https://api.openai.com/v1` | `gpt-6.2-sol`, or the first model your plan lists |
 | Claude | Anthropic | `https://api.anthropic.com/v1` | `claude-sonnet-5-5` |
 | Google Gemini | OpenAI | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
-| NVIDIA NIM | OpenAI | `https://integrate.api.nvidia.com/v1` | `meta/llama-4-maverick-17b-128e-instruct` |
+| NVIDIA NIM | OpenAI | `https://integrate.api.nvidia.com/v1` | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` |
 | Groq | OpenAI | `https://api.groq.com/openai/v1` | `meta-llama/llama-4-scout-17b-16e-instruct` |
 | xAI | OpenAI | `https://api.x.ai/v1` | `grok-4` |
 | Mistral | OpenAI | `https://api.mistral.ai/v1` | `pixtral-large-latest` |
@@ -48,7 +48,7 @@ On **Auto** or **Off**, Gemini and NVIDIA NIM run in low-latency mode: thinking 
 
 - **HTTP 429** is never retried, and never fails over. The task stops at once, and the HUD shows the `Retry-After` seconds, or the provider’s rate-limit message.
 - **HTTP 5xx** is retried after 1.5 s, 4 s and 8 s.
-- **Gemini to NVIDIA failover.** When Gemini is the active provider and an NVIDIA key is set (in the Keychain or as `NVIDIA_API_KEY`), Gemini requests fail fast after 4 s. A failed turn (other than a 429) is then retried on `nvidia/nemotron-nano-12b-v2-vl`.
+- **Gemini to NVIDIA failover.** When Gemini is the active provider and an NVIDIA key is set (in the Keychain or as `NVIDIA_API_KEY`), Gemini requests fail fast after 4 s. A failed turn (other than a 429) is then retried on the NVIDIA model from Settings (by default the one in the table above). If that fails too, the turn goes back to Gemini without the 4 s limit.
 
 ## Choosing a model
 
