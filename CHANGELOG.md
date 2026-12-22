@@ -4,6 +4,8 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - **In-app updates**: Glide checks every 2 hours, shows what's new, then downloads, verifies, installs and reopens with one click. Check any time from the menu bar or Settings → About.
@@ -65,5 +67,6 @@ All notable changes to Glide are documented here. The format follows [Keep a Cha
 
 - An empty or truncated model reply is no longer reported as "Done.".
 
-[Unreleased]: https://github.com/heyglide/glide/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/heyglide/glide/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/heyglide/glide/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/heyglide/glide/releases/tag/v0.2.0
